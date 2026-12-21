@@ -1,0 +1,194 @@
+// Runs schema.sql in an in-process Postgres (PGlite) with stubbed Supabase auth,
+// then checks the access rules as different users.
+import { PGlite } from "@electric-sql/pglite";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { beforeAll, describe, expect, it } from "vitest";
+
+const db = new PGlite();
+const U = {
+  A: "00000000-0000-0000-0000-00000000000a",
+  B: "00000000-0000-0000-0000-00000000000b",
+  C: "00000000-0000-0000-0000-00000000000c",
+  D: "00000000-0000-0000-0000-00000000000d",
+  SAI: "00000000-0000-0000-0000-0000000005a1",
+  E: "00000000-0000-0000-0000-00000000000e",
+  X: "00000000-0000-0000-0000-0000000000f1",
+};
+
+/** run sql as an authenticated user (RLS applies) */
+async function as<T = Record<string, unknown>>(uid: string, sql: string, params: unknown[] = []) {
+  await db.exec(`select set_config('test.uid','${uid}',false); set role authenticated;`);
+  try {
+    return (await db.query<T>(sql, params)).rows;
+  } finally {
+    await db.exec(`reset role;`);
+  }
+}
+const fails = async (uid: string, sql: string, params: unknown[] = []) => {
+  let err: unknown = null;
+  try {
+    await as(uid, sql, params);
+  } catch (e) {
+    err = e;
+  }
+  return err;
+};
+
+let gid: string;
+let code: string;
+const mid: Record<string, string> = {};
+
+beforeAll(async () => {
+  await db.exec(`
+    create role anon; create role authenticated;
+    create schema auth;
+    create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}');
+    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
+    grant usage on schema auth to authenticated, anon;
+  `);
+  await db.exec(readFileSync(path.join(__dirname, "../schema.sql"), "utf8"));
+  await db.exec(`
+    grant usage on schema public to authenticated, anon;
+    grant all on all tables in schema public to authenticated;
+    grant all on all sequences in schema public to authenticated;
+  `);
+  for (const [k, id] of Object.entries(U)) {
+    await db.query(`insert into auth.users (id, email, raw_user_meta_data) values ($1, $2, $3)`, [
+      id,
+      `${k.toLowerCase()}@gmail.com`,
+      JSON.stringify({ full_name: k }),
+    ]);
+  }
+  gid = (await as<{ create_group: string }>(U.A, `select create_group('Flat 4B', '₹')`))[0].create_group;
+  code = (await as<{ code: string }>(U.A, `select code from group_invites where group_id = $1`, [gid]))[0].code;
+  // B, C, D join and get approved by head A
+  for (const u of ["B", "C", "D"] as const) {
+    await as(U[u], `select join_group($1)`, [code]);
+    const [m] = await as<{ id: string }>(U.A, `select id from members where user_id = $1 and group_id = $2`, [U[u], gid]);
+    await as(U.A, `select approve_member($1)`, [m.id]);
+  }
+  for (const u of ["A", "B", "C", "D"] as const) {
+    const [m] = await as<{ id: string }>(U.A, `select id from members where user_id = $1 and group_id = $2`, [U[u], gid]);
+    mid[u] = m.id;
+  }
+});
+
+describe("members of the group", () => {
+  it("can add purchases and logs for anyone, and see them", async () => {
+    const [item] = await as<{ id: string }>(U.B, `select id from items where group_id = $1`, [gid]);
+    await as(U.B, `insert into purchases (group_id,item_id,qty,amount,paid_by,created_by) values ($1,$2,30,24000,$3,$4)`, [gid, item.id, mid.C, mid.B]);
+    await as(U.D, `insert into logs (group_id,item_id,member_id,qty,entered_by) values ($1,$2,$3,5,$4)`, [gid, item.id, mid.A, mid.D]);
+    expect((await as(U.A, `select 1 from purchases where group_id=$1`, [gid])).length).toBe(1);
+    expect((await as(U.A, `select 1 from logs where group_id=$1`, [gid])).length).toBe(1);
+  });
+
+  it("undo = soft delete, redo = restore, both are audited", async () => {
+    const [l] = await as<{ id: string }>(U.C, `select id from logs where group_id=$1`, [gid]);
+    await as(U.C, `update logs set deleted_at = now() where id=$1`, [l.id]);
+    await as(U.C, `update logs set deleted_at = null where id=$1`, [l.id]);
+    const acts = await as<{ action: string }>(U.A, `select action from audit_log where row_id=$1 order by id`, [l.id]);
+    expect(acts.map((a) => a.action)).toEqual(["insert", "delete", "restore"]);
+  });
+
+  it("cannot move a row to another group or hard-delete it", async () => {
+    const [l] = await as<{ id: string }>(U.A, `select id from logs where group_id=$1`, [gid]);
+    expect(await fails(U.A, `update logs set group_id = gen_random_uuid() where id=$1`, [l.id])).toBeTruthy();
+    expect(await as(U.A, `delete from logs where id=$1 returning id`, [l.id])).toEqual([]);
+  });
+
+  it("cannot read the invite code or approve people (head only)", async () => {
+    expect(await as(U.B, `select code from group_invites`)).toEqual([]);
+    expect(await fails(U.B, `select regenerate_invite($1)`, [gid])).toBeTruthy();
+  });
+
+  it("can log with an entered_by that is not themselves? -> no", async () => {
+    const [item] = await as<{ id: string }>(U.B, `select id from items where group_id = $1`, [gid]);
+    expect(
+      await fails(U.B, `insert into logs (group_id,item_id,member_id,qty,entered_by) values ($1,$2,$3,1,$4)`, [gid, item.id, mid.A, mid.A]),
+    ).toBeTruthy();
+  });
+});
+
+describe("Sai (outsider using the invite link)", () => {
+  it("is only pending after joining and sees no group data", async () => {
+    await as(U.SAI, `select join_group($1)`, [code]);
+    const mine = await as<{ status: string }>(U.SAI, `select status from members where user_id=$1`, [U.SAI]);
+    expect(mine).toEqual([{ status: "pending" }]);
+    expect((await as(U.SAI, `select * from members where group_id=$1`, [gid])).length).toBe(1); // only himself
+    expect(await as(U.SAI, `select * from purchases`)).toEqual([]);
+    expect(await as(U.SAI, `select * from logs`)).toEqual([]);
+    expect(await as(U.SAI, `select * from audit_log`)).toEqual([]);
+    expect(await as(U.SAI, `select * from group_invites`)).toEqual([]);
+  });
+
+  it("cannot write, self-approve or self-promote", async () => {
+    const [item] = await as<{ id: string }>(U.A, `select id from items where group_id = $1`, [gid]);
+    expect(await fails(U.SAI, `insert into logs (group_id,item_id,member_id,qty,entered_by) values ($1,$2,$3,1,$3)`, [gid, item.id, mid.A])).toBeTruthy();
+    expect(await as(U.SAI, `update members set status='active' where user_id=$1 returning id`, [U.SAI])).toEqual([]);
+    expect(await fails(U.SAI, `insert into members (group_id,user_id,display_name,status) values ($1,$2,'Sai','active')`, [gid, U.SAI])).toBeTruthy();
+    const [m] = await as<{ id: string }>(U.A, `select id from members where user_id=$1`, [U.SAI]);
+    expect(await fails(U.SAI, `select approve_member($1)`, [m.id])).toBeTruthy();
+    expect(await fails(U.B, `select approve_member($1)`, [m.id])).toBeTruthy(); // regular member can't either
+  });
+
+  it("gets access only after the head approves", async () => {
+    const [m] = await as<{ id: string }>(U.A, `select id from members where user_id=$1`, [U.SAI]);
+    await as(U.A, `select approve_member($1)`, [m.id]);
+    expect((await as(U.SAI, `select * from purchases where group_id=$1`, [gid])).length).toBe(1);
+  });
+
+  it("is cut off again when removed; history stays", async () => {
+    const [m] = await as<{ id: string }>(U.A, `select id from members where user_id=$1`, [U.SAI]);
+    await as(U.A, `select remove_member($1)`, [m.id]);
+    expect(await as(U.SAI, `select * from purchases`)).toEqual([]);
+    expect(await fails(U.SAI, `select join_group($1)`, ["nope"])).toBeTruthy();
+  });
+});
+
+describe("invite regeneration", () => {
+  it("kills the old code and drops pending requests, keeps members", async () => {
+    await as(U.E, `select join_group($1)`, [code]); // E pending
+    const newCode = (await as<{ regenerate_invite: string }>(U.A, `select regenerate_invite($1)`, [gid]))[0].regenerate_invite;
+    expect(newCode).not.toBe(code);
+    expect(await as(U.E, `select * from members where user_id=$1`, [U.E])).toEqual([]);
+    expect(await fails(U.X, `select join_group($1)`, [code])).toBeTruthy();
+    expect((await as(U.B, `select * from purchases where group_id=$1`, [gid])).length).toBe(1);
+  });
+});
+
+describe("isolation between groups", () => {
+  it("another group cannot see or reference this group's data", async () => {
+    const g2 = (await as<{ create_group: string }>(U.X, `select create_group('Other flat')`))[0].create_group;
+    expect(await as(U.X, `select * from purchases where group_id=$1`, [gid])).toEqual([]);
+    const [it2] = await as<{ id: string }>(U.X, `select id from items where group_id=$1`, [g2]);
+    const [mx] = await as<{ id: string }>(U.X, `select id from members where group_id=$1`, [g2]);
+    // writing into g2 but pointing at g1's member violates the composite FK
+    expect(await fails(U.X, `insert into purchases (group_id,item_id,qty,amount,paid_by,created_by) values ($1,$2,1,1,$3,$4)`, [g2, it2.id, mid.A, mx.id])).toBeTruthy();
+    // writing straight into g1 is blocked by RLS
+    const [it1] = await as<{ id: string }>(U.A, `select id from items where group_id=$1`, [gid]);
+    expect(await fails(U.X, `insert into purchases (group_id,item_id,qty,amount,paid_by,created_by) values ($1,$2,1,1,$3,$3)`, [gid, it1.id, mid.A])).toBeTruthy();
+  });
+});
+
+describe("head rules and add-by-email", () => {
+  it("head cannot leave while others remain; transfer then leave works", async () => {
+    expect(await fails(U.A, `select leave_group($1)`, [gid])).toBeTruthy();
+    await as(U.A, `select transfer_head($1,$2)`, [gid, mid.B]);
+    expect(await fails(U.A, `select regenerate_invite($1)`, [gid])).toBeTruthy(); // A no longer head
+    await as(U.A, `select leave_group($1)`, [gid]);
+    await as(U.B, `select regenerate_invite($1)`, [gid]); // B is head now
+  });
+
+  it("add by Gmail: approved at once, linked when that person signs up", async () => {
+    await as(U.B, `select add_member_by_email($1,'Newbie','newbie@gmail.com')`, [gid]);
+    const id = "00000000-0000-0000-0000-0000000000f9";
+    await db.query(`insert into auth.users (id,email,raw_user_meta_data) values ($1,'newbie@gmail.com','{"full_name":"Newbie"}')`, [id]);
+    expect((await as(id, `select * from purchases where group_id=$1`, [gid])).length).toBe(1);
+  });
+
+  it("a name-only member (no account) can be added by any active member", async () => {
+    await as(U.C, `insert into members (group_id,display_name) values ($1,'Guest Guy')`, [gid]);
+    expect((await as(U.D, `select * from members where display_name='Guest Guy'`)).length).toBe(1);
+  });
+});
