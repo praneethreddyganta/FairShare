@@ -153,7 +153,7 @@ export default function MembersTab({ data, reload }: { data: GroupData; reload: 
               {copied ? "Copied" : "Copy link"}
             </button>
             <a
-              href={`https://wa.me/?text=${encodeURIComponent(`Join ${group.name} on Stockmate: ${link}`)}`}
+              href={`https://wa.me/?text=${encodeURIComponent(`Join ${group.name} on FairShare: ${link}`)}`}
               target="_blank"
               rel="noreferrer"
               className={btnGhost}

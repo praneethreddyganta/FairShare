@@ -1,4 +1,4 @@
-# Stockmate
+# FairShare
 
 Shared-flat stock tracker. Everyone taps how many they ate; the cost is split by actual consumption, not by headcount. v1 tracks eggs, but the data model is item-based.
 

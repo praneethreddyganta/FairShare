@@ -74,7 +74,7 @@ export default function HomePage() {
   return (
     <main className="mx-auto max-w-md space-y-8 px-5 py-8">
       <header className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold tracking-tight">Stockmate</h1>
+        <h1 className="text-2xl font-bold tracking-tight">FairShare</h1>
         <button onClick={signOut} className="text-sm text-stone-500 underline">
           Sign out
         </button>

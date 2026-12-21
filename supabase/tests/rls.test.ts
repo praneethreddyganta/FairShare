@@ -35,6 +35,15 @@ const fails = async (uid: string, sql: string, params: unknown[] = []) => {
   return err;
 };
 
+/** true if the statement errors OR touches no rows */
+const blocked = async (uid: string, sql: string, params: unknown[] = []) => {
+  try {
+    return (await as(uid, sql, params)).length === 0;
+  } catch {
+    return true;
+  }
+};
+
 let gid: string;
 let code: string;
 const mid: Record<string, string> = {};
@@ -48,11 +57,7 @@ beforeAll(async () => {
     grant usage on schema auth to authenticated, anon;
   `);
   await db.exec(readFileSync(path.join(__dirname, "../schema.sql"), "utf8"));
-  await db.exec(`
-    grant usage on schema public to authenticated, anon;
-    grant all on all tables in schema public to authenticated;
-    grant all on all sequences in schema public to authenticated;
-  `);
+  // no manual grants here: schema.sql must grant what the app needs by itself
   for (const [k, id] of Object.entries(U)) {
     await db.query(`insert into auth.users (id, email, raw_user_meta_data) values ($1, $2, $3)`, [
       id,
@@ -94,7 +99,7 @@ describe("members of the group", () => {
   it("cannot move a row to another group or hard-delete it", async () => {
     const [l] = await as<{ id: string }>(U.A, `select id from logs where group_id=$1`, [gid]);
     expect(await fails(U.A, `update logs set group_id = gen_random_uuid() where id=$1`, [l.id])).toBeTruthy();
-    expect(await as(U.A, `delete from logs where id=$1 returning id`, [l.id])).toEqual([]);
+    expect(await blocked(U.A, `delete from logs where id=$1 returning id`, [l.id])).toBe(true);
   });
 
   it("cannot read the invite code or approve people (head only)", async () => {
@@ -125,7 +130,7 @@ describe("Sai (outsider using the invite link)", () => {
   it("cannot write, self-approve or self-promote", async () => {
     const [item] = await as<{ id: string }>(U.A, `select id from items where group_id = $1`, [gid]);
     expect(await fails(U.SAI, `insert into logs (group_id,item_id,member_id,qty,entered_by) values ($1,$2,$3,1,$3)`, [gid, item.id, mid.A])).toBeTruthy();
-    expect(await as(U.SAI, `update members set status='active' where user_id=$1 returning id`, [U.SAI])).toEqual([]);
+    expect(await blocked(U.SAI, `update members set status='active' where user_id=$1 returning id`, [U.SAI])).toBe(true);
     expect(await fails(U.SAI, `insert into members (group_id,user_id,display_name,status) values ($1,$2,'Sai','active')`, [gid, U.SAI])).toBeTruthy();
     const [m] = await as<{ id: string }>(U.A, `select id from members where user_id=$1`, [U.SAI]);
     expect(await fails(U.SAI, `select approve_member($1)`, [m.id])).toBeTruthy();

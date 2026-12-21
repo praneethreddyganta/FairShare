@@ -1,4 +1,4 @@
--- Stockmate schema. Run once in the Supabase SQL editor (or `supabase db push`).
+-- Fairshare schema. Run once in the Supabase SQL editor (or `supabase db push`).
 -- Access control = Row-Level Security. A user can only touch groups where they are an ACTIVE member.
 
 -- ───────────── tables ─────────────
@@ -384,6 +384,19 @@ begin
   end loop;
   return sid;
 end $$;
+
+-- table access for the Data API. Projects created with "Grant API access to new tables automatically"
+-- OFF get no default grants, so we grant explicitly. Signed-out (anon) gets nothing. RLS above still decides rows.
+grant usage on schema public to authenticated;
+grant select, update on public.profiles to authenticated;
+grant select, update on public.groups to authenticated;
+grant select on public.group_invites to authenticated;
+grant select, insert on public.members to authenticated;
+grant select, insert on public.items to authenticated;
+grant select on public.settlements to authenticated;
+grant select, insert, update on public.purchases to authenticated;
+grant select, insert, update on public.logs to authenticated;
+grant select on public.audit_log to authenticated;
 
 -- lock RPCs down: signed-in users only
 do $$

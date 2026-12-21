@@ -26,7 +26,7 @@ function LoginInner() {
   return (
     <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-6 px-6">
       <div>
-        <h1 className="text-4xl font-bold tracking-tight">Stockmate</h1>
+        <h1 className="text-4xl font-bold tracking-tight">FairShare</h1>
         <p className="mt-2 text-stone-500">
           Track what your flat buys and who actually uses it. Everyone pays for what they ate.
         </p>

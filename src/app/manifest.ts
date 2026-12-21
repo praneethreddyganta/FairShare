@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Stockmate",
-    short_name: "Stockmate",
+    name: "FairShare",
+    short_name: "FairShare",
     description: "Shared flat stock tracker with fair cost splitting",
     start_url: "/",
     display: "standalone",

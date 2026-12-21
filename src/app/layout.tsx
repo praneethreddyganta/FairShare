@@ -2,9 +2,9 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Stockmate",
+  title: "FairShare",
   description: "Track shared stock and split costs by what each flatmate actually uses.",
-  appleWebApp: { capable: true, title: "Stockmate", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "FairShare", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
