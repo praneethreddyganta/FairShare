@@ -15,7 +15,10 @@ function LoginInner() {
     const next = params.get("next") ?? "/";
     const { error } = await getSupabase().auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}` },
+      options: {
+        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`,
+        queryParams: { prompt: "select_account" }, // else Google silently reuses the signed-in account
+      },
     });
     if (error) {
       setErr(error.message);
