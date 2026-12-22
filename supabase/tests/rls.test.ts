@@ -197,3 +197,38 @@ describe("head rules and add-by-email", () => {
     expect((await as(U.D, `select * from members where display_name='Guest Guy'`)).length).toBe(1);
   });
 });
+describe("settling up", () => {
+  it("a second settle from the same stale screen is rejected, stock is not doubled", async () => {
+    const g = (await as<{ create_group: string }>(U.X, `select create_group('Settle flat')`))[0].create_group;
+    const [me] = await as<{ id: string }>(U.X, `select id from members where group_id=$1`, [g]);
+    const [item] = await as<{ id: string }>(U.X, `select id from items where group_id=$1`, [g]);
+    const [p] = await as<{ id: string }>(U.X, `insert into purchases (group_id,item_id,qty,amount,paid_by,created_by) values ($1,$2,30,24000,$3,$3) returning id`, [g, item.id, me.id]);
+    const [l] = await as<{ id: string }>(U.X, `insert into logs (group_id,item_id,member_id,qty,entered_by) values ($1,$2,$3,10,$3) returning id`, [g, item.id, me.id]);
+    const carry = JSON.stringify([{ item_id: item.id, qty: 20, amount: 16000, paid_by: me.id, purchased_at: new Date().toISOString() }]);
+    const call = `select apply_settlement($1,$2::uuid[],'[]',$3)`;
+    await as(U.X, call, [g, [p.id, l.id], carry]);
+    expect(await fails(U.X, call, [g, [p.id, l.id], carry])).toBeTruthy();
+    const [s] = await as<{ n: number }>(U.X, `select sum(qty)::int n from purchases where group_id=$1 and settlement_id is null`, [g]);
+    expect(s.n).toBe(20);
+  });
+});
+
+describe("linking a Gmail to a name-only member", () => {
+  it("keeps the same member row, so their history follows them", async () => {
+    const [guest] = await as<{ id: string }>(U.B, `select id from members where display_name='Guest Guy'`);
+    expect(await fails(U.C, `select link_member_email($1,'guest@gmail.com')`, [guest.id])).toBeTruthy(); // head only
+    await as(U.B, `select link_member_email($1,' Guest@gmail.com ')`, [guest.id]);
+    const id = "00000000-0000-0000-0000-0000000000fa";
+    await db.query(`insert into auth.users (id,email) values ($1,'guest@gmail.com')`, [id]);
+    expect(await as(id, `select id from members where user_id=$1`, [id])).toEqual([{ id: guest.id }]);
+  });
+
+  it("links at once if the account already exists, and refuses a taken Gmail", async () => {
+    await as(U.B, `insert into members (group_id,display_name) values ($1,'Old Timer'), ($1,'Copycat')`, [gid]);
+    const [old] = await as<{ id: string }>(U.B, `select id from members where display_name='Old Timer'`);
+    const [copy] = await as<{ id: string }>(U.B, `select id from members where display_name='Copycat'`);
+    await as(U.B, `select link_member_email($1,'e@gmail.com')`, [old.id]);
+    expect(await as(U.E, `select id from members where user_id=$1`, [U.E])).toEqual([{ id: old.id }]);
+    expect(await fails(U.B, `select link_member_email($1,'e@gmail.com')`, [copy.id])).toBeTruthy();
+  });
+});

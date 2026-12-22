@@ -10,8 +10,9 @@ export function money(minor: number, cur = "₹"): string {
 
 /** "240.5" -> 24050. Returns null for invalid input. */
 export function toMinor(input: string): number | null {
-  const n = Number(input.trim());
-  if (!Number.isFinite(n) || n < 0) return null;
+  const t = input.trim();
+  const n = Number(t);
+  if (!t || !Number.isFinite(n) || n < 0) return null;
   return Math.round(n * 100);
 }
 

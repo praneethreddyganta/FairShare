@@ -41,17 +41,15 @@ export default function BalancesTab({ data, reload }: { data: GroupData; reload:
         paid_by: p.paid_by,
         purchased_at: p.purchased_at,
       }));
-    const stamps = [...livePurchases.map((p) => p.created_at), ...liveLogs.map((l) => l.created_at)].sort();
-    const asOf = stamps[stamps.length - 1];
     const { error } = await getSupabase().rpc("apply_settlement", {
       p_group: group.id,
-      p_as_of: asOf,
+      p_ids: [...livePurchases, ...liveLogs].map((r) => r.id),
       p_transfers: res.transfers,
       p_carry: carry,
     });
+    if (error) setErr(error.message);
+    await reload(); // also after an error, so a stale screen shows current totals
     setBusy(false);
-    if (error) return setErr(error.message);
-    await reload();
   }
 
   const nothing = livePurchases.length === 0 && liveLogs.length === 0;

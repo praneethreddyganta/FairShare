@@ -68,6 +68,11 @@ export default function MembersTab({ data, reload }: { data: GroupData; reload: 
     }
   }
 
+  async function linkEmail(id: string, who: string) {
+    const address = window.prompt(`Gmail address for ${who}`);
+    if (address?.trim()) await rpc("link_member_email", { p_member: id, p_email: address });
+  }
+
   async function leave() {
     if (!window.confirm("Leave this flat? Your past entries stay so the maths still works.")) return;
     const ok = await rpc("leave_group", { p_group: group.id });
@@ -120,6 +125,11 @@ export default function MembersTab({ data, reload }: { data: GroupData; reload: 
                     className={btnGhost}
                   >
                     Make head
+                  </button>
+                )}
+                {!m.user_id && (
+                  <button onClick={() => linkEmail(m.id, m.display_name)} className={btnGhost}>
+                    Link Gmail
                   </button>
                 )}
                 <button

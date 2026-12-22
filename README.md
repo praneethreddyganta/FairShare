@@ -21,6 +21,7 @@ Shared-flat stock tracker. Everyone taps how many they ate; the cost is split by
 
 ## Setup (one time)
 1. **Supabase**: create a project → SQL Editor → paste `supabase/schema.sql` → Run.
+   Already set up with an earlier schema? Run `supabase/upgrade-001.sql` once instead, before deploying.
 2. **Google login**
    - Google Cloud Console → APIs & Services → Credentials → Create OAuth client ID (Web application).
    - Authorized redirect URI: `https://<your-project-ref>.supabase.co/auth/v1/callback`
