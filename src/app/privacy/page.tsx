@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 // Shown publicly. Replace with the email people should write to.
-const CONTACT_EMAIL = "yourname@gmail.com";
+const CONTACT_EMAIL = "praneethreddy@gmail.com";
 
 export const metadata = { title: "Privacy Policy - FairShare" };
 
