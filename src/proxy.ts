@@ -26,7 +26,7 @@ export async function proxy(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   const { pathname, search } = request.nextUrl;
-  const isPublic = pathname.startsWith("/login") || pathname.startsWith("/auth");
+  const isPublic = pathname.startsWith("/login") || pathname.startsWith("/auth") || pathname === "/privacy";
 
   if (!user && !isPublic) {
     const url = request.nextUrl.clone();
