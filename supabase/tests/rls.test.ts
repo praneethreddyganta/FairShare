@@ -181,6 +181,10 @@ describe("head rules and add-by-email", () => {
     expect(await fails(U.A, `select leave_group($1)`, [gid])).toBeTruthy();
     await as(U.A, `select transfer_head($1,$2)`, [gid, mid.B]);
     expect(await fails(U.A, `select regenerate_invite($1)`, [gid])).toBeTruthy(); // A no longer head
+    // A has to settle up before leaving
+    await db.exec(`insert into settlements (group_id, settled_by) values ('${gid}', '${mid.A}');
+      update logs set settlement_id = (select id from settlements limit 1) where group_id = '${gid}';
+      update purchases set settlement_id = (select id from settlements limit 1) where group_id = '${gid}';`);
     await as(U.A, `select leave_group($1)`, [gid]);
     await as(U.B, `select regenerate_invite($1)`, [gid]); // B is head now
   });
@@ -275,5 +279,38 @@ describe("notifications and reactions", () => {
     } finally {
       await db.exec(`reset role`);
     }
+  });
+
+  it("lets you rename only yourself", async () => {
+    await as(U.B, `select rename_me($1, '  Bee  ')`, [gid]);
+    expect((await as(U.C, `select display_name from members where id=$1`, [mid.B]))[0].display_name).toBe("Bee");
+    expect(await fails(U.SAI, `select rename_me($1, 'x')`, [gid])).toBeTruthy();
+    expect(await fails(U.B, `select rename_me($1, '   ')`, [gid])).toBeTruthy();
+    expect(await blocked(U.B, `update members set display_name='x' where id=$1 returning id`, [mid.A])).toBe(true);
+  });
+
+  it("lets flatmates tag each other, not outsiders", async () => {
+    await as(U.C, `select set_tag($1, ' Egg monster ')`, [mid.B]);
+    expect((await as(U.B, `select tag from members where id=$1`, [mid.B]))[0].tag).toBe("Egg monster");
+    expect(await fails(U.SAI, `select set_tag($1, 'x')`, [mid.B])).toBeTruthy();
+    expect(await fails(U.C, `select set_tag($1, repeat('x', 31))`, [mid.B])).toBeTruthy();
+    await as(U.C, `select set_tag($1, '')`, [mid.B]);
+    expect((await as(U.B, `select tag from members where id=$1`, [mid.B]))[0].tag).toBeNull();
+  });
+
+  it("keeps people in the flat until their eggs are settled", async () => {
+    await db.exec(`update logs set settlement_id = null, deleted_at = null; update purchases set settlement_id = null;`);
+    const item = (await as<{ id: string }>(U.B, `select id from items where group_id=$1`, [gid]))[0].id;
+    await as(U.C, `insert into logs (group_id,item_id,member_id,qty,entered_by) values ($1,$2,$3,1,$3)`, [gid, item, mid.C]);
+    expect(String(await fails(U.C, `select leave_group($1)`, [gid]))).toContain("settle up first");
+    expect(String(await fails(U.B, `select remove_member($1)`, [mid.C]))).toContain("settle up first");
+    expect(await fails(U.C, `select require_settled($1)`, [mid.C])).toBeTruthy(); // internal only
+    await db.exec(`insert into settlements (group_id, settled_by) values ('${gid}', '${mid.B}');
+      update logs set settlement_id = (select id from settlements limit 1);
+      update purchases set settlement_id = (select id from settlements limit 1);`);
+    // leftover stock carried over by the settle-up does not hold anyone back
+    await db.exec(`insert into purchases (group_id,item_id,qty,amount,paid_by,created_by,carried)
+      values ('${gid}', '${item}', 3, 2400, '${mid.C}', '${mid.B}', true);`);
+    await as(U.C, `select leave_group($1)`, [gid]);
   });
 });

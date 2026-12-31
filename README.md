@@ -32,6 +32,14 @@ Shared-flat stock tracker. Everyone taps how many they ate; the cost is split by
 3. In Vercel → Settings → Environment Variables add `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (Supabase → Project Settings → API) and `CRON_SECRET` (any long random text). Keep the last three secret. Redeploy.
 4. Each person opens the app, opens ⋮ → Notifications and turns them on, once per device. On iPhone, add the app to the Home Screen first.
 
+## Names, dialogues, leaving, earlier days
+- **Edit name:** Members → Edit name (`rename_me`).
+- **Tags:** a short label beside a name, set by anyone in the flat (Members, `set_tag`).
+- **Egg dialogues** (⋮ → Egg dialogues): off by default; Telugu, English or Hindi, in English letters, with swear words. Each person's own choice. Lines: `src/lib/memes.ts`.
+- **Leaving:** nobody can leave or be removed while they have unsettled eggs eaten or bought (`require_settled`).
+- **Earlier days:** adding eggs or a purchase has a date field.
+- An existing database needs `supabase/upgrade-003.sql` run once, before deploying.
+
 ## Look
 Colors and fonts are the tokens in `src/app/globals.css` (porcelain, beige, sand, taupe, espresso, plum); shared pieces are in `src/components/ui.ts`, `icons.tsx`, `RowButton.tsx` and `Sheet.tsx`. Photos are `public/photo-*.webp`. There is one look, also when the phone is in dark mode.
 

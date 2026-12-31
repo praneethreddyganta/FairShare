@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 import { money } from "@/lib/format";
+import { memeLine, momentFor } from "@/lib/memes";
 import { atePush, boughtPush } from "@/lib/messages";
 import { claim, getAdmin, loadFlat, sendTo, userIds, warnIfLow } from "@/lib/server/push";
 
@@ -49,11 +50,22 @@ export async function POST(request: NextRequest) {
 
     if (isNews && (await claim(db, `${body.kind}:${row.id}`))) {
       const stock = flat.status.stock;
-      const push =
+      // an entry for an earlier day says which day
+      const dayOf = (d: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" }).format(new Date(d));
+      const day = body.kind === "log" && dayOf(row.eaten_at) !== dayOf(row.created_at) ? dayOf(row.eaten_at) : null;
+      await sendTo(db, userIds(flat, user.id), "activity", (meme) =>
         body.kind === "log"
-          ? atePush(flat.id, flat.name, flat.unit, { id: row.id, actor: nameOf(actor), eater: nameOf(row.member_id), qty: row.qty, stock })
-          : boughtPush(flat.id, flat.name, flat.unit, { id: row.id, payer: nameOf(row.paid_by), qty: row.qty, price: money(row.amount, flat.currency), stock });
-      await sendTo(db, userIds(flat, user.id), "activity", push);
+          ? atePush(flat.id, flat.name, flat.unit, {
+              id: row.id,
+              actor: nameOf(actor),
+              eater: nameOf(row.member_id),
+              qty: row.qty,
+              stock,
+              day,
+              line: memeLine(meme, momentFor(row.qty), row.qty, row.id),
+            })
+          : boughtPush(flat.id, flat.name, flat.unit, { id: row.id, payer: nameOf(row.paid_by), qty: row.qty, price: money(row.amount, flat.currency), stock }),
+      );
     }
     const low = await warnIfLow(db, flat);
     return NextResponse.json({ low });

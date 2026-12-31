@@ -13,7 +13,8 @@ import type { GroupData } from "./GroupApp";
 type Open =
   | { kind: "member"; member: Member }
   | { kind: "gmail"; member: Member }
-  | { kind: "invite" | "email" | "nameOnly" }
+  | { kind: "invite" | "email" | "nameOnly" | "rename" }
+  | { kind: "tag"; member: Member }
   | { kind: "confirm"; title: string; text: string; action: string; run: () => Promise<unknown> };
 
 export default function MembersTab({ data, reload }: { data: GroupData; reload: () => Promise<void> }) {
@@ -80,6 +81,16 @@ export default function MembersTab({ data, reload }: { data: GroupData; reload: 
     if (email.trim() && (await rpc("add_member_by_email", { p_group: group.id, p_name: name, p_email: email }))) show(null);
   }
 
+  async function rename(e: React.FormEvent) {
+    e.preventDefault();
+    if (name.trim() && (await rpc("rename_me", { p_group: group.id, p_name: name }))) show(null);
+  }
+
+  async function saveTag(e: React.FormEvent, member: Member) {
+    e.preventDefault();
+    if (await rpc("set_tag", { p_member: member.id, p_tag: name })) show(null);
+  }
+
   async function linkGmail(e: React.FormEvent, member: Member) {
     e.preventDefault();
     if (email.trim() && (await rpc("link_member_email", { p_member: member.id, p_email: email }))) show(null);
@@ -101,7 +112,7 @@ export default function MembersTab({ data, reload }: { data: GroupData; reload: 
     show({
       kind: "confirm",
       title: "Leave this flat?",
-      text: "Your past entries stay so the maths still works.",
+      text: "You can leave only after your eggs are settled up. Your past entries stay.",
       action: "Leave",
       run: async () => {
         if (await rpc("leave_group", { p_group: group.id })) router.push("/");
@@ -152,9 +163,30 @@ export default function MembersTab({ data, reload }: { data: GroupData; reload: 
                     </span>
                   )}
                 </p>
+                <button
+                  onClick={() => {
+                    show({ kind: "tag", member: m });
+                    setName(m.tag ?? "");
+                  }}
+                  aria-label={`Tag for ${m.display_name}`}
+                  className="my-0.5 block rounded-full bg-beige px-2.5 py-0.5 text-left text-sm text-plum"
+                >
+                  {m.tag ?? "+ Add tag"}
+                </button>
                 <p className="break-all text-sm text-quiet">{m.email ?? "no account"}</p>
                 {m.email && !m.user_id && <p className="text-sm text-quiet">(not signed in yet)</p>}
               </div>
+              {m.id === me.id && (
+                <button
+                  onClick={() => {
+                    show({ kind: "rename" });
+                    setName(m.display_name);
+                  }}
+                  className={`${btnGhost} whitespace-nowrap`}
+                >
+                  Edit name
+                </button>
+              )}
               {isHead && m.id !== me.id && (
                 <button onClick={() => show({ kind: "member", member: m })} aria-label={`Options for ${m.display_name}`} className={btnGhost}>
                   <DotsIcon className="h-5 w-6" />
@@ -256,6 +288,29 @@ export default function MembersTab({ data, reload }: { data: GroupData; reload: 
         </Sheet>
       )}
 
+      {open?.kind === "rename" && (
+        <Sheet title="Edit your name" onClose={() => show(null)}>
+          <form onSubmit={rename} className="space-y-3">
+            <input autoFocus aria-label="Your name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} className={`${input} w-full`} />
+            {problem}
+            <button disabled={!name.trim()} className={`${btnPrimary} w-full`}>
+              Save
+            </button>
+          </form>
+        </Sheet>
+      )}
+
+      {open?.kind === "tag" && (
+        <Sheet title={`Tag for ${open.member.display_name}`} onClose={() => show(null)}>
+          <form onSubmit={(e) => saveTag(e, open.member)} className="space-y-3">
+            <input autoFocus aria-label="Tag" value={name} onChange={(e) => setName(e.target.value)} maxLength={30} placeholder="Egg monster" className={`${input} w-full`} />
+            <p className="text-sm text-quiet">Everyone in the flat sees it. Leave it empty to remove it.</p>
+            {problem}
+            <button className={`${btnPrimary} w-full`}>Save</button>
+          </form>
+        </Sheet>
+      )}
+
       {open?.kind === "gmail" && (
         <Sheet title={`Link a Gmail to ${open.member.display_name}`} onClose={() => show(null)}>
           <form onSubmit={(e) => linkGmail(e, open.member)} className="space-y-3">
@@ -296,7 +351,7 @@ export default function MembersTab({ data, reload }: { data: GroupData; reload: 
                 show({
                   kind: "confirm",
                   title: `Remove ${open.member.display_name}?`,
-                  text: "Their past entries stay.",
+                  text: "They must be settled up first. Their past entries stay.",
                   action: "Remove",
                   run: () => rpc("remove_member", { p_member: open.member.id }),
                 })
