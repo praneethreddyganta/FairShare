@@ -2,6 +2,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { sendNotification, setVapidDetails } from "web-push";
 import { lowStockPush, type Push } from "@/lib/messages";
+import type { Meme } from "@/lib/memes";
 import { stockStatus, unitsLeft, type StockStatus } from "@/lib/stock";
 
 const DAY = 86_400_000;
@@ -36,8 +37,8 @@ export async function claim(db: SupabaseClient, key: string): Promise<boolean> {
   throw new Error(error.message);
 }
 
-/** Sends to every device of these users who left `pref` on. Returns how many were delivered. */
-export async function sendTo(db: SupabaseClient, userIds: string[], pref: Pref | null, push: Push): Promise<number> {
+/** Sends to every device of these users who left `pref` on. `push` may depend on the meme language each one picked. Returns how many were delivered. */
+export async function sendTo(db: SupabaseClient, userIds: string[], pref: Pref | null, push: Push | ((meme: Meme, userId: string) => Push)): Promise<number> {
   if (userIds.length === 0) return 0;
   const [prefs, subs] = await Promise.all([
     db.from("notification_prefs").select("*").in("user_id", userIds),
@@ -45,6 +46,7 @@ export async function sendTo(db: SupabaseClient, userIds: string[], pref: Pref |
   ]);
   if (prefs.error ?? subs.error) throw new Error((prefs.error ?? subs.error)!.message);
   const off = new Set(pref ? prefs.data!.filter((p) => p[pref] === false).map((p) => p.user_id) : []);
+  const meme = new Map(prefs.data!.map((p) => [p.user_id, p.meme as Meme]));
   const sent = await Promise.all(
     subs.data!
       .filter((s) => !off.has(s.user_id) && isPushEndpoint(s.endpoint))
@@ -52,7 +54,7 @@ export async function sendTo(db: SupabaseClient, userIds: string[], pref: Pref |
         try {
           await sendNotification(
             { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-            JSON.stringify(push),
+            JSON.stringify(typeof push === "function" ? push(meme.get(s.user_id) ?? "off", s.user_id) : push),
             { TTL: 12 * 3600, timeout: 8000 },
           );
           return true;
