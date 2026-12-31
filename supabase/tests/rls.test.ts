@@ -313,4 +313,23 @@ describe("notifications and reactions", () => {
       values ('${gid}', '${item}', 3, 2400, '${mid.C}', '${mid.B}', true);`);
     await as(U.C, `select leave_group($1)`, [gid]);
   });
+
+  it("lets only the head set duties; anyone raises a ticket, raiser or head closes it", async () => {
+    const add = `insert into duties (group_id,name,member_ids) values ($1,'Cooking',array[$2]::uuid[])`;
+    expect(await fails(U.C, add, [gid, mid.D])).toBeTruthy();
+    await as(U.B, add, [gid, mid.D]); // B is head
+    expect((await as(U.D, `select name from duties where group_id=$1`, [gid])).length).toBe(1);
+    expect(await as(U.SAI, `select * from duties`)).toEqual([]);
+    expect(await blocked(U.D, `delete from duties returning id`)).toBe(true);
+    const raise = `insert into tickets (group_id,duty_name,member_id,raised_by,day) values ($1,'Cooking',$2,$3,'2026-12-31') returning id`;
+    expect(await fails(U.D, raise, [gid, mid.D, mid.B])).toBeTruthy(); // not in someone else's name
+    const [t] = await as<{ id: string }>(U.D, raise, [gid, mid.B, mid.D]);
+    const close = `update tickets set closed_at = now() where id=$1 returning id`;
+    expect(await fails(U.D, `update tickets set note='x' where id=$1`, [t.id])).toBeTruthy();
+    const [c] = await as<{ id: string }>(U.D, raise, [gid, mid.D, mid.D]);
+    expect((await as(U.B, close, [c.id])).length).toBe(1); // head
+    expect((await as(U.D, close, [t.id])).length).toBe(1); // raiser
+    const [u] = await as<{ id: string }>(U.B, raise, [gid, mid.D, mid.B]);
+    expect(await blocked(U.D, close, [u.id])).toBe(true); // the person it is about cannot
+  });
 });

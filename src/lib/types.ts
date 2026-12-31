@@ -52,5 +52,17 @@ export type AuditRow = {
   at: string;
 };
 
+export type Duty = { id: string; group_id: string; name: string; mode: "fixed" | "weekly" | "daily"; member_ids: string[]; start_on: string };
+export type Ticket = {
+  id: string;
+  group_id: string;
+  duty_name: string;
+  member_id: string;
+  raised_by: string;
+  day: string;
+  note: string | null;
+  created_at: string;
+  closed_at: string | null;
+};
 export type ReactionRow = { target_id: string; member_id: string; emoji: string };
 export type Prefs = { activity: boolean; low_stock: boolean; reminder: boolean; meme?: "off" | "te" | "en" | "hi" };
