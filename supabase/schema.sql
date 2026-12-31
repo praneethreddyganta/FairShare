@@ -316,7 +316,7 @@ begin
   insert into members (group_id, user_id, display_name, email, status)
   values (p_group, uid, coalesce(nullif(trim(p_name), ''), split_part(em, '@', 1)), em, 'active')
   on conflict (group_id, email) where email is not null
-  do update set status = 'active', display_name = excluded.display_name
+  do update set status = 'active' -- their name stays theirs
   returning id into mid;
   return mid;
 end $$;

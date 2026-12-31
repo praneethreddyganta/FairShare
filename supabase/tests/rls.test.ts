@@ -304,6 +304,12 @@ describe("notifications and reactions", () => {
     expect((await as(U.B, `select tag from members where id=$1`, [mid.C]))[0].tag).toBeNull();
   });
 
+  it("adding a Gmail again does not rename that person", async () => {
+    await as(U.B, `select add_member_by_email($1,'First','twice@gmail.com')`, [gid]);
+    await as(U.B, `select add_member_by_email($1,'Renamed','twice@gmail.com')`, [gid]);
+    expect((await as(U.B, `select display_name from members where email='twice@gmail.com'`))[0].display_name).toBe("First");
+  });
+
   it("keeps people in the flat until their eggs are settled", async () => {
     await db.exec(`update logs set settlement_id = null, deleted_at = null; update purchases set settlement_id = null;`);
     const item = (await as<{ id: string }>(U.B, `select id from items where group_id=$1`, [gid]))[0].id;
