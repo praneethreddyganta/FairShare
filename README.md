@@ -23,14 +23,14 @@ Shared-flat stock tracker. Everyone taps how many they ate; the cost is split by
 - **Low stock** = less than one average day left. The average covers the last 14 days; until there are 3 days of entries, the limit is 10. Logic: `src/lib/stock.ts`.
 - **Quick-add buttons** show each person's most-logged amounts from the last 30 days, then the flat's. Logic: `src/lib/habits.ts`.
 - **Prices** compare the latest price per egg with the average of up to three purchases before it. Stock carried over by a settle-up is marked `purchases.carried` and not counted as a purchase. Logic: `src/lib/prices.ts`.
-- **Push notifications** (no email): the app calls `/api/notify` after each save; the server sends to everyone else, and to the whole flat once per restock when stock is low. The daily reminder is a Vercel Schedule in `vercel.json` (9 pm India time, up to 15 minutes late) that calls `/api/cron/daily`. Each person picks what they get from the bell icon.
+- **Push notifications** (no email): the app calls `/api/notify` after each save; the server sends to everyone else, and to the whole flat once per restock when stock is low. The daily reminder is a Vercel Schedule in `vercel.json` (9 pm India time, up to 15 minutes late) that calls `/api/cron/daily`. Each person picks what they get under ⋮ → Notifications.
 - **Installed app:** the icon shows stock left on Windows, macOS and iPhone, and has shortcuts (long-press or right-click) for logging eggs, adding a purchase and prices. Chrome can't add home-screen widgets for web apps.
 
 ### Turn notifications on
 1. Run `supabase/upgrade-002.sql` once in the Supabase SQL editor (not needed on a new database).
 2. `npx web-push generate-vapid-keys`
 3. In Vercel → Settings → Environment Variables add `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (Supabase → Project Settings → API) and `CRON_SECRET` (any long random text). Keep the last three secret. Redeploy.
-4. Each person opens the app, taps the bell and turns notifications on, once per device. On iPhone, add the app to the Home Screen first.
+4. Each person opens the app, opens ⋮ → Notifications and turns them on, once per device. On iPhone, add the app to the Home Screen first.
 
 ## Look
 Colors and fonts are the tokens in `src/app/globals.css` (porcelain, beige, sand, taupe, espresso, plum); shared pieces are in `src/components/ui.ts`, `icons.tsx`, `RowButton.tsx` and `Sheet.tsx`. Photos are `public/photo-*.webp`. There is one look, also when the phone is in dark mode.
