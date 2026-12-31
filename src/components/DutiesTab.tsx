@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { getSupabase } from "@/lib/supabase/client";
 import { onDuty, turnOrder } from "@/lib/duties";
 import { announce } from "@/lib/push";
@@ -10,7 +10,7 @@ import Sheet, { ConfirmSheet } from "./Sheet";
 import { btnGhost, btnPrimary, card, errorBox, heading, input, label } from "./ui";
 import type { GroupData } from "./GroupApp";
 
-const IDEAS = ["Cooking", "Helping", "Cleaning", "Other work"];
+const IDEAS = ["Cooking", "Helping", "Cleaning"];
 const MODES: { key: Duty["mode"]; name: string }[] = [
   { key: "weekly", name: "Rotates every week" },
   { key: "daily", name: "Rotates every day" },
@@ -194,6 +194,7 @@ function DutyForm({
   const [first, setFirst] = useState((duty && onDuty(duty, today(), new Set(ids))) ?? ids[0]);
   const [chosen, setChosen] = useState(() => new Set(duty?.member_ids ?? ids));
   const [busy, setBusy] = useState(false);
+  const nameBox = useRef<HTMLInputElement>(null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -209,13 +210,23 @@ function DutyForm({
 
   return (
     <form onSubmit={submit} className="space-y-3">
-      <input aria-label="Duty name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="Cooking" className={`${input} w-full`} />
+      <input ref={nameBox} aria-label="Duty name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="Write the task, like Buying vegetables" className={`${input} w-full`} />
       <div className="flex flex-wrap gap-2">
         {IDEAS.map((idea) => (
           <button key={idea} type="button" onClick={() => setName(idea)} className={btnGhost}>
             {idea}
           </button>
         ))}
+        <button
+          type="button"
+          onClick={() => {
+            setName("");
+            nameBox.current?.focus();
+          }}
+          className={btnGhost}
+        >
+          Other: write your own
+        </button>
       </div>
       <label className="block space-y-1">
         <span className={label}>How it is shared</span>
