@@ -49,6 +49,12 @@ export const PeopleIcon = (p: Props) => (
     <path d="M6.3 11.200a2.2 2.2 0 1 1 .9-4.200M17.7 11.200a2.2 2.2 0 1 0-.9-4.200M4.6 17H2v-.8a3.6 3.6 0 0 1 3.3-3.600M19.4 17H22v-.8a3.6 3.6 0 0 0-3.3-3.6" />
   </Icon>
 );
+export const DutyIcon = ({ className, filled }: Props) => (
+  <Icon className={className}>
+    <rect x="5" y="4.5" width="14" height="16" rx="2" fill={filled ? "currentColor" : "none"} fillOpacity=".2" />
+    <path d="M9 4.5v-1h6v1M8.5 13l2.5 2.5 4.5-5" />
+  </Icon>
+);
 export const BackIcon = (p: Props) => <Icon {...p}><path d="m14.5 5-7 7 7 7" /></Icon>;
 export const NextIcon = (p: Props) => <Icon {...p}><path d="m9.5 5 7 7-7 7" /></Icon>;
 export const MoreIcon = (p: Props) => <Icon {...p} filled><circle cx="12" cy="5.5" r=".9" /><circle cx="12" cy="12" r=".9" /><circle cx="12" cy="18.5" r=".9" /></Icon>;

@@ -51,6 +51,16 @@ export function boughtPush(
   };
 }
 
+export function ticketPush(groupId: string, e: { id: string; duty: string; raiser: string; day: string; note: string | null }): Push {
+  const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${e.day}T00:00:00Z`));
+  return {
+    title: `Ticket: ${e.duty} not done`,
+    body: `${e.raiser} raised it for ${day}.${e.note ? ` "${e.note}"` : ""}`,
+    url: `/g/${groupId}?tab=duties`,
+    tag: `ticket-${e.id}`,
+  };
+}
+
 export type Today = { groupId: string; flat: string; unit: string; eaten: number; status: StockStatus; week?: { moment: Moment; week: number } | null };
 
 /** One reminder per person per day, whatever number of flats they are in. */

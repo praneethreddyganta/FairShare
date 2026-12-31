@@ -3,12 +3,12 @@ import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 import { money } from "@/lib/format";
 import { memeLine, momentFor } from "@/lib/memes";
-import { atePush, boughtPush } from "@/lib/messages";
+import { atePush, boughtPush, ticketPush } from "@/lib/messages";
 import { claim, getAdmin, loadFlat, sendTo, userIds, warnIfLow } from "@/lib/server/push";
 
 const FRESH_MS = 10 * 60_000; // edits of older entries are not news
 
-// The app calls this after it saves, edits or undoes an entry: { kind: "log" | "purchase", id } or { kind: "test" }.
+// The app calls this after it saves, edits or undoes an entry: { kind: "log" | "purchase" | "ticket", id } or { kind: "test" }.
 export async function POST(request: NextRequest) {
   const store = await cookies();
   const mine = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
@@ -32,6 +32,20 @@ export async function POST(request: NextRequest) {
         tag: "test",
       });
       return NextResponse.json({ sent });
+    }
+    if (body?.kind === "ticket" && typeof body.id === "string") {
+      // read as the caller, so row-level security proves they are in this flat
+      const { data: t } = await mine.from("tickets").select("*").eq("id", body.id).maybeSingle();
+      if (!t) return NextResponse.json({ error: "not found" }, { status: 404 });
+      const flat = await loadFlat(db, t.group_id);
+      const raiser = flat.members.find((m) => m.id === t.raised_by);
+      const about = flat.members.find((m) => m.id === t.member_id);
+      const isNews = !t.closed_at && raiser?.user_id === user.id && Date.now() - new Date(t.created_at).getTime() < FRESH_MS;
+      // only the person it is about, and not when they raised it themselves
+      if (isNews && about?.user_id && about.user_id !== user.id && (await claim(db, `ticket:${t.id}`))) {
+        await sendTo(db, [about.user_id], null, ticketPush(flat.id, { id: t.id, duty: t.duty_name, raiser: raiser.display_name, day: t.day, note: t.note }));
+      }
+      return NextResponse.json({ ok: true });
     }
     if ((body?.kind !== "log" && body?.kind !== "purchase") || typeof body.id !== "string") {
       return NextResponse.json({ error: "bad request" }, { status: 400 });

@@ -68,7 +68,7 @@ export async function disablePush(): Promise<void> {
 }
 
 /** Tell the flat about a saved entry. Never blocks or fails the save itself. */
-export function announce(kind: "log" | "purchase", id: string) {
+export function announce(kind: "log" | "purchase" | "ticket", id: string) {
   fetch("/api/notify", {
     method: "POST",
     headers: { "content-type": "application/json" },
