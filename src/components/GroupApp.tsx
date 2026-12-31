@@ -6,16 +6,17 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { getSupabase } from "@/lib/supabase/client";
 import type { Meme } from "@/lib/memes";
 import { unitsLeft } from "@/lib/stock";
-import type { AuditRow, Group, Item, LogRow, Member, PurchaseRow, ReactionRow } from "@/lib/types";
+import type { AuditRow, Duty, Ticket, Group, Item, LogRow, Member, PurchaseRow, ReactionRow } from "@/lib/types";
 import LogTab from "./LogTab";
 import BalancesTab from "./BalancesTab";
 import HistoryTab from "./HistoryTab";
 import MembersTab from "./MembersTab";
 import RowButton from "./RowButton";
 import Sheet from "./Sheet";
-import { BackIcon, BellIcon, ClockIcon, EggIcon, HomeIcon, MoreIcon, PeopleIcon, ScalesIcon, TagIcon } from "./icons";
+import { BackIcon, BellIcon, ClockIcon, DutyIcon, EggIcon, HomeIcon, MoreIcon, PeopleIcon, ScalesIcon, TagIcon } from "./icons";
 import Notifications from "./Notifications";
 import Memes from "./Memes";
+import DutiesTab from "./DutiesTab";
 import PricesTab from "./PricesTab";
 
 export type GroupData = {
@@ -32,9 +33,11 @@ export type GroupData = {
   audit: AuditRow[];
   me: Member;
   meme: Meme;
+  duties: Duty[];
+  tickets: Ticket[];
 };
 
-const TABS = ["log", "balances", "prices", "history", "members"] as const;
+const TABS = ["log", "balances", "prices", "history", "duties", "members"] as const;
 type Tab = (typeof TABS)[number];
 const RECENT_DAYS = 30;
 
@@ -64,7 +67,7 @@ export default function GroupApp({ groupId }: { groupId: string }) {
     } = await sb.auth.getUser();
     if (!user) return;
     const since = new Date(Date.now() - RECENT_DAYS * 86_400_000).toISOString();
-    const [g, m, it, p, l, a, ap, al, re, pr] = await Promise.all([
+    const [g, m, it, p, l, a, ap, al, re, pr, du, tk] = await Promise.all([
       sb.from("groups").select("id,name,currency").eq("id", groupId).maybeSingle(),
       sb.from("members").select("*").eq("group_id", groupId).order("created_at"),
       sb.from("items").select("*").eq("group_id", groupId).order("name"),
@@ -75,6 +78,8 @@ export default function GroupApp({ groupId }: { groupId: string }) {
       sb.from("logs").select("*").eq("group_id", groupId).gte("eaten_at", since).order("eaten_at", { ascending: false }),
       sb.from("reactions").select("target_id,member_id,emoji").eq("group_id", groupId).gte("created_at", since),
       sb.from("notification_prefs").select("meme").maybeSingle(),
+      sb.from("duties").select("*").eq("group_id", groupId).order("created_at"),
+      sb.from("tickets").select("*").eq("group_id", groupId).order("created_at", { ascending: false }).limit(50),
     ]);
     const err = g.error ?? m.error ?? it.error ?? p.error ?? l.error ?? a.error ?? ap.error ?? al.error;
     if (err) return setState({ kind: "error", msg: err.message });
@@ -108,6 +113,8 @@ export default function GroupApp({ groupId }: { groupId: string }) {
         audit: (a.data ?? []) as AuditRow[],
         me,
         meme: (pr.data?.meme ?? "off") as Meme,
+        duties: (du.data ?? []) as Duty[],
+        tickets: (tk.data ?? []) as Ticket[],
       },
     });
   }, [groupId]);
@@ -127,12 +134,16 @@ export default function GroupApp({ groupId }: { groupId: string }) {
       .channel(`group-${groupId}-reactions`)
       .on("postgres_changes", { event: "*", schema: "public", table: "reactions", filter: `group_id=eq.${groupId}` }, load)
       .subscribe();
+    const chores = sb.channel(`group-${groupId}-duties`);
+    for (const table of ["duties", "tickets"]) chores.on("postgres_changes", { event: "*", schema: "public", table, filter: `group_id=eq.${groupId}` }, load);
+    chores.subscribe();
     const onVisible = () => document.visibilityState === "visible" && load();
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
       sb.removeChannel(ch);
       sb.removeChannel(extra);
+      sb.removeChannel(chores);
     };
   }, [groupId, load]);
 
@@ -165,6 +176,7 @@ export default function GroupApp({ groupId }: { groupId: string }) {
     { id: "balances", label: "Balances", icon: ScalesIcon },
     { id: "prices", label: "Prices", icon: TagIcon },
     { id: "history", label: "History", icon: ClockIcon },
+    { id: "duties", label: "Duties", icon: DutyIcon, badge: data.tickets.filter((t) => !t.closed_at && t.member_id === data.me.id).length },
     { id: "members", label: "Members", icon: PeopleIcon, badge: pendingCount },
   ];
 
@@ -201,6 +213,7 @@ export default function GroupApp({ groupId }: { groupId: string }) {
       {tab === "balances" && <BalancesTab data={data} reload={load} />}
       {tab === "prices" && <PricesTab data={data} />}
       {tab === "history" && <HistoryTab data={data} reload={load} />}
+      {tab === "duties" && <DutiesTab data={data} reload={load} />}
       {tab === "members" && <MembersTab data={data} reload={load} />}
 
       <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-sand bg-porcelain/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
