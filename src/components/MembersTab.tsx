@@ -163,16 +163,20 @@ export default function MembersTab({ data, reload }: { data: GroupData; reload: 
                     </span>
                   )}
                 </p>
-                <button
-                  onClick={() => {
-                    show({ kind: "tag", member: m });
-                    setName(m.tag ?? "");
-                  }}
-                  aria-label={`Tag for ${m.display_name}`}
-                  className="my-0.5 block rounded-full bg-beige px-2.5 py-0.5 text-left text-sm text-plum"
-                >
-                  {m.tag ?? "+ Add tag"}
-                </button>
+                {m.id === me.id ? (
+                  <button
+                    onClick={() => {
+                      show({ kind: "tag", member: m });
+                      setName(m.tag ?? "");
+                    }}
+                    aria-label={`Tag for ${m.display_name}`}
+                    className="my-0.5 block rounded-full bg-beige px-2.5 py-0.5 text-left text-sm text-plum"
+                  >
+                    {m.tag ?? "+ Add tag"}
+                  </button>
+                ) : (
+                  m.tag && <p className="my-0.5 w-fit rounded-full bg-beige px-2.5 py-0.5 text-sm text-plum">{m.tag}</p>
+                )}
                 <p className="break-all text-sm text-quiet">{m.email ?? "no account"}</p>
                 {m.email && !m.user_id && <p className="text-sm text-quiet">(not signed in yet)</p>}
               </div>

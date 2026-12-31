@@ -34,7 +34,7 @@ Shared-flat stock tracker. Everyone taps how many they ate; the cost is split by
 
 ## Names, dialogues, leaving, earlier days
 - **Edit name:** Members → Edit name (`rename_me`).
-- **Tags:** a short label beside a name, set by anyone in the flat (Members, `set_tag`).
+- **Tags:** a short label beside a name. You set only your own (`set_tag`, `upgrade-005.sql`).
 - **Egg dialogues** (⋮ → Egg dialogues): off by default; Telugu, English or Hindi, in English letters, with swear words. Each person's own choice. Lines: `src/lib/memes.ts`.
 - **Leaving:** nobody can leave or be removed while they have unsettled eggs eaten or bought (`require_settled`).
 - **Duties and tickets:** the head adds duties (fixed, weekly or daily turns; `src/lib/duties.ts`). Anyone can raise a ticket; that person gets a notification. Needs `supabase/upgrade-004.sql`.
