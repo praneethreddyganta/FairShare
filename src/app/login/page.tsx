@@ -1,8 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { getSupabase } from "@/lib/supabase/client";
+import { GoogleIcon } from "@/components/icons";
+import { btnPrimary } from "@/components/ui";
 
 function LoginInner() {
   const params = useSearchParams();
@@ -27,21 +30,28 @@ function LoginInner() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-6 px-6">
-      <div>
-        <h1 className="text-4xl font-bold tracking-tight">FairShare</h1>
-        <p className="mt-2 text-stone-500">
+    <main className="mx-auto flex min-h-screen max-w-md flex-col pb-8">
+      {/* plain CSS background: a fixed decoration, faded into the page at the bottom */}
+      <div
+        aria-hidden
+        className="min-h-72 flex-1 bg-[url(/photo-login.webp)] bg-cover bg-bottom [mask-image:linear-gradient(black_88%,transparent)]"
+      />
+      <div className="px-8 pt-2">
+        <h1 className="font-serif text-5xl font-semibold tracking-tight">FairShare</h1>
+        <p className="mt-3 max-w-72 text-lg leading-relaxed text-espresso">
           Track what your flat buys and who actually uses it. Everyone pays for what they ate.
         </p>
       </div>
-      <button
-        onClick={signIn}
-        disabled={busy}
-        className="rounded-xl bg-amber-500 px-4 py-3 font-semibold text-stone-900 active:scale-[0.98]"
-      >
-        {busy ? "Redirecting…" : "Continue with Google"}
-      </button>
-      {err && <p className="text-sm text-red-600">{err}</p>}
+      <div className="mt-7 px-6 text-center">
+        <button onClick={signIn} disabled={busy} className={`${btnPrimary} flex w-full items-center justify-center gap-4 py-4 text-lg`}>
+          <GoogleIcon className="h-6 w-6" />
+          {busy ? "Redirecting…" : "Continue with Google"}
+        </button>
+        {err && <p className="mt-3 text-sm text-owes">{err}</p>}
+        <Link href="/privacy" className="mt-5 inline-block text-espresso underline underline-offset-4">
+          Privacy Policy
+        </Link>
+      </div>
     </main>
   );
 }

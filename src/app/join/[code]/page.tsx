@@ -27,13 +27,13 @@ export default function JoinPage({ params }: { params: Promise<{ code: string }>
     <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-3 px-6 text-center">
       {err ? (
         <>
-          <p className="text-red-600">{err}</p>
+          <p className="text-owes">{err}</p>
           <Link href="/" className="underline">
             Back home
           </Link>
         </>
       ) : (
-        <p className="text-stone-500">Sending your join request…</p>
+        <p className="text-quiet">Sending your join request…</p>
       )}
     </main>
   );

@@ -23,6 +23,8 @@ export type PurchaseRow = {
   created_at: string;
   deleted_at: string | null;
   settlement_id: string | null;
+  /** leftover stock re-entered by a settlement, not a real purchase */
+  carried?: boolean;
 };
 
 export type LogRow = {
@@ -48,3 +50,6 @@ export type AuditRow = {
   new_row: Record<string, unknown> | null;
   at: string;
 };
+
+export type ReactionRow = { target_id: string; member_id: string; emoji: string };
+export type Prefs = { activity: boolean; low_stock: boolean; reminder: boolean };

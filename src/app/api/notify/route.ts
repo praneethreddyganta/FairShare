@@ -1,0 +1,64 @@
+import { createServerClient } from "@supabase/ssr";
+import { cookies } from "next/headers";
+import { NextResponse, type NextRequest } from "next/server";
+import { money } from "@/lib/format";
+import { atePush, boughtPush } from "@/lib/messages";
+import { claim, getAdmin, loadFlat, sendTo, userIds, warnIfLow } from "@/lib/server/push";
+
+const FRESH_MS = 10 * 60_000; // edits of older entries are not news
+
+// The app calls this after it saves, edits or undoes an entry: { kind: "log" | "purchase", id } or { kind: "test" }.
+export async function POST(request: NextRequest) {
+  const store = await cookies();
+  const mine = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+    cookies: { getAll: () => store.getAll(), setAll: () => {} }, // proxy.ts already refreshed the session
+  });
+  const {
+    data: { user },
+  } = await mine.auth.getUser();
+  if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+
+  const body = (await request.json().catch(() => null)) as { kind?: string; id?: string } | null;
+  const db = getAdmin();
+  if (!db) return NextResponse.json({ error: "notifications are not set up on the server" }, { status: 503 });
+
+  try {
+    if (body?.kind === "test") {
+      const sent = await sendTo(db, [user.id], null, {
+        title: "Notifications work",
+        body: "You will hear about low stock and new entries here.",
+        url: "/",
+        tag: "test",
+      });
+      return NextResponse.json({ sent });
+    }
+    if ((body?.kind !== "log" && body?.kind !== "purchase") || typeof body.id !== "string") {
+      return NextResponse.json({ error: "bad request" }, { status: 400 });
+    }
+
+    // read as the caller: row-level security hides other flats' rows, so finding it proves membership
+    const { data: row } = await mine.from(body.kind === "log" ? "logs" : "purchases").select("*").eq("id", body.id).maybeSingle();
+    if (!row) return NextResponse.json({ error: "not found" }, { status: 404 });
+
+    const flat = await loadFlat(db, row.group_id);
+    const byId = (id: string) => flat.members.find((m) => m.id === id);
+    const nameOf = (id: string) => byId(id)?.display_name ?? "Someone";
+    const actor = body.kind === "log" ? row.entered_by : row.created_by;
+    const isNews =
+      !row.deleted_at && byId(actor)?.user_id === user.id && Date.now() - new Date(row.created_at).getTime() < FRESH_MS;
+
+    if (isNews && (await claim(db, `${body.kind}:${row.id}`))) {
+      const stock = flat.status.stock;
+      const push =
+        body.kind === "log"
+          ? atePush(flat.id, flat.name, flat.unit, { id: row.id, actor: nameOf(actor), eater: nameOf(row.member_id), qty: row.qty, stock })
+          : boughtPush(flat.id, flat.name, flat.unit, { id: row.id, payer: nameOf(row.paid_by), qty: row.qty, price: money(row.amount, flat.currency), stock });
+      await sendTo(db, userIds(flat, user.id), "activity", push);
+    }
+    const low = await warnIfLow(db, flat);
+    return NextResponse.json({ low });
+  } catch (e) {
+    console.error("notify failed", e);
+    return NextResponse.json({ error: "could not send" }, { status: 500 });
+  }
+}
