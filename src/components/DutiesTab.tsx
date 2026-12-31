@@ -10,7 +10,7 @@ import Sheet, { ConfirmSheet } from "./Sheet";
 import { btnGhost, btnPrimary, card, errorBox, heading, input, label } from "./ui";
 import type { GroupData } from "./GroupApp";
 
-const IDEAS = ["Cooking", "Helping", "Cleaning"];
+const IDEAS = ["Cooking", "Helping", "Cleaning", "Washing dishes"];
 const MODES: { key: Duty["mode"]; name: string }[] = [
   { key: "weekly", name: "Rotates every week" },
   { key: "daily", name: "Rotates every day" },
@@ -194,6 +194,7 @@ function DutyForm({
   const [first, setFirst] = useState((duty && onDuty(duty, today(), new Set(ids))) ?? ids[0]);
   const [chosen, setChosen] = useState(() => new Set(duty?.member_ids ?? ids));
   const [busy, setBusy] = useState(false);
+  const [other, setOther] = useState(false);
   const nameBox = useRef<HTMLInputElement>(null);
 
   async function submit(e: React.FormEvent) {
@@ -210,10 +211,13 @@ function DutyForm({
 
   return (
     <form onSubmit={submit} className="space-y-3">
-      <input ref={nameBox} aria-label="Duty name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="Write the task, like Buying vegetables" className={`${input} w-full`} />
+      <input ref={nameBox} aria-label="Duty name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder={other ? "Which work? Like laundry or cutting vegetables" : "Task name"} className={`${input} w-full`} />
       <div className="flex flex-wrap gap-2">
         {IDEAS.map((idea) => (
-          <button key={idea} type="button" onClick={() => setName(idea)} className={btnGhost}>
+          <button key={idea} type="button" onClick={() => {
+            setName(idea);
+            setOther(false);
+          }} className={btnGhost}>
             {idea}
           </button>
         ))}
@@ -221,11 +225,12 @@ function DutyForm({
           type="button"
           onClick={() => {
             setName("");
+            setOther(true);
             nameBox.current?.focus();
           }}
           className={btnGhost}
         >
-          Other: write your own
+          Other work
         </button>
       </div>
       <label className="block space-y-1">
