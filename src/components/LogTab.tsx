@@ -9,7 +9,7 @@ import { rate, units } from "@/lib/messages";
 import { pricePoints } from "@/lib/prices";
 import { announce } from "@/lib/push";
 import { stockStatus } from "@/lib/stock";
-import { btnGhost, btnPrimary, card, input, label } from "./ui";
+import { btnGhost, btnPrimary, errorBox, input, label, noteBox } from "./ui";
 import QtyStepper from "./QtyStepper";
 import Sheet from "./Sheet";
 import type { GroupData } from "./GroupApp";
@@ -69,59 +69,65 @@ export default function LogTab({ data, reload, startBuying }: { data: GroupData;
   }
 
   const sorted = [...active].sort((a, b) => (a.id === me.id ? -1 : b.id === me.id ? 1 : 0));
-  const daysLeft = status.perDay ? res.stock / status.perDay : null;
+  const paceText =
+    status.perDay === null
+      ? "Daily average shows after 3 days of entries"
+      : `${res.stock < status.perDay ? "Less than a day" : units(Math.round(res.stock / status.perDay), "day")} left, at ${rate(status.perDay)}`;
 
   return (
     <div className="space-y-4">
-      <div className={`${card} ${status.low ? "border-red-400 dark:border-red-700" : ""}`}>
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <p className={label}>In stock</p>
-            <p className="text-4xl font-bold">
-              {res.stock} <span className="text-base font-normal text-stone-500">{item.unit}s</span>
-            </p>
-          </div>
-          <button onClick={() => setShowBuy((s) => !s)} className={`${status.low && !showBuy ? btnPrimary : btnGhost} shrink-0`}>
-            {showBuy ? "Close" : "+ Bought"}
-          </button>
+      <div className="relative flex min-h-40 flex-col overflow-hidden rounded-2xl bg-[#775642] p-4 text-white shadow-[0_2px_6px_rgb(91_62_46/0.2)]">
+        <div
+          aria-hidden
+          className="absolute inset-y-0 right-0 w-3/5 bg-[url(/photo-stock.webp)] bg-cover bg-right [mask-image:linear-gradient(to_right,transparent,black_30%)]"
+        />
+        <div className="relative">
+          <p>In stock</p>
+          <p className="mt-1 text-5xl font-bold">
+            {res.stock} <span className="text-xl font-medium">{item.unit}s</span>
+          </p>
         </div>
-        {status.low && <p className="mt-1 font-semibold text-red-600 dark:text-red-400">Running low, time to buy</p>}
-        <p className="mt-1 text-sm text-stone-500">
-          {status.perDay && daysLeft !== null
-            ? `${daysLeft < 1 ? "Less than a day" : units(Math.round(daysLeft), "day")} left, at ${rate(status.perDay)}`
-            : "Daily average shows after 3 days of entries"}
-        </p>
+        <button
+          onClick={() => setShowBuy(true)}
+          className="absolute bottom-4 right-4 rounded-xl bg-porcelain px-4 py-2.5 font-medium text-ink shadow active:scale-[0.98]"
+        >
+          + Bought
+        </button>
+        {status.low && <p className="relative mt-auto w-fit rounded-lg bg-owes px-2 py-0.5 text-sm font-medium">Running low</p>}
       </div>
+      <p className="text-sm text-quiet">{status.low ? `Time to buy. ${paceText}` : paceText}.</p>
 
       {res.uncovered > 0 && (
-        <p className="rounded-xl bg-amber-100 px-3 py-2 text-sm text-amber-900">
+        <p className={noteBox}>
           {res.uncovered} {item.unit}s were eaten but no purchase covers them yet. Add the purchase and costs fix themselves.
         </p>
       )}
 
       {showBuy && (
-        <PurchaseForm
-          data={data}
-          onDone={async () => {
-            setShowBuy(false);
-            await reload();
-          }}
-        />
+        <Sheet title="New purchase" onClose={() => setShowBuy(false)}>
+          <PurchaseForm
+            data={data}
+            onDone={async () => {
+              setShowBuy(false);
+              await reload();
+            }}
+          />
+        </Sheet>
       )}
 
-      {err && <p className="rounded-lg bg-red-100 px-3 py-2 text-sm text-red-700">{err}</p>}
+      {err && <p className={errorBox}>{err}</p>}
 
-      <div className="space-y-3">
+      <div className="divide-y divide-sand border-t border-sand">
         {sorted.map((m) => {
           const { amounts, usual } = quick.get(m.id)!;
           return (
-            <div key={m.id} className={card}>
+            <div key={m.id} className="py-4">
               <div className="mb-3 flex items-baseline justify-between">
-                <p className="font-semibold">
+                <p className="text-lg font-medium">
                   {m.display_name}
-                  {m.id === me.id && <span className="ml-2 text-xs text-amber-600">you</span>}
+                  {m.id === me.id && <span className="ml-2 text-base font-normal text-clay">you</span>}
                 </p>
-                <p className="text-sm text-stone-500">
+                <p className="text-sm text-quiet">
                   {res.eaten[m.id] ?? 0} eaten · {money(res.cost[m.id] ?? 0, group.currency)}
                 </p>
               </div>
@@ -131,8 +137,8 @@ export default function LogTab({ data, reload, startBuying }: { data: GroupData;
                     key={n}
                     onClick={() => setAsking({ member: m, qty: n })}
                     aria-label={`Add ${n} for ${m.display_name}${n === usual ? ", the usual" : ""}`}
-                    className={`rounded-xl py-3 text-lg font-bold active:scale-95 ${
-                      n === usual ? "bg-amber-500 text-stone-900" : "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200"
+                    className={`rounded-2xl py-3.5 text-lg font-semibold active:scale-95 ${
+                      n === usual ? "bg-taupe/80" : "bg-beige"
                     }`}
                   >
                     +{n}
@@ -141,7 +147,7 @@ export default function LogTab({ data, reload, startBuying }: { data: GroupData;
                 <button
                   onClick={() => setAsking({ member: m, qty: null })}
                   aria-label={`Add another amount for ${m.display_name}`}
-                  className="rounded-xl border border-stone-300 py-3 text-sm font-semibold active:scale-95 dark:border-stone-700"
+                  className="rounded-2xl border border-taupe/70 py-3.5 font-medium active:scale-95"
                 >
                   Other
                 </button>
@@ -164,9 +170,9 @@ export default function LogTab({ data, reload, startBuying }: { data: GroupData;
       )}
 
       {undo && (
-        <div role="status" className="fixed inset-x-4 bottom-20 mx-auto flex max-w-md items-center justify-between rounded-xl bg-stone-900 px-4 py-3 text-stone-50 shadow-lg dark:bg-stone-700">
+        <div role="status" className="fixed inset-x-4 bottom-24 z-10 mx-auto flex max-w-md items-center justify-between rounded-2xl bg-ink px-4 py-3 text-porcelain shadow-lg">
           <span>Logged {undo.text}</span>
-          <button onClick={doUndo} className="font-semibold text-amber-400">
+          <button onClick={doUndo} className="font-semibold text-sand">
             Undo
           </button>
         </div>
@@ -208,12 +214,12 @@ function ConfirmLog({
     <Sheet title={start === null ? `How many for ${who}?` : `Add ${units(qty, unit)} for ${who}?`} onClose={onCancel}>
       <form onSubmit={submit} className="space-y-4">
         <QtyStepper value={value} onChange={setValue} max={MAX_LOG} />
-        <p className={`text-sm ${qty > stock ? "text-red-600 dark:text-red-400" : "text-stone-500"}`}>
+        <p className={`text-sm ${qty > stock ? "text-owes" : "text-quiet"}`}>
           {qty > stock
             ? `That is more than the ${stock} in stock. If someone bought more, add that purchase too.`
             : `${units(stock - qty, unit)} will be left.`}
         </p>
-        {err && <p className="text-sm text-red-600">{err}</p>}
+        {err && <p className="text-sm text-owes">{err}</p>}
         <div className="grid grid-cols-2 gap-2">
           <button type="button" onClick={onCancel} className={`${btnGhost} py-3`}>
             Cancel
@@ -262,8 +268,7 @@ function PurchaseForm({ data, onDone }: { data: GroupData; onDone: () => Promise
   }
 
   return (
-    <form onSubmit={submit} className={`${card} space-y-3`}>
-      <p className="font-semibold">New purchase</p>
+    <form onSubmit={submit} className="space-y-4">
       <div className="grid grid-cols-2 gap-2">
         <label className="space-y-1">
           <span className={label}>How many</span>
@@ -285,7 +290,7 @@ function PurchaseForm({ data, onDone }: { data: GroupData; onDone: () => Promise
         </select>
       </label>
       {unit !== null && (
-        <p className="text-sm text-stone-500">
+        <p className="text-sm text-quiet">
           = {money(Math.round(unit), group.currency)} per {item.unit}
           {diff !== null &&
             (diff === 0
@@ -293,7 +298,7 @@ function PurchaseForm({ data, onDone }: { data: GroupData; onDone: () => Promise
               : `, ${money(Math.abs(diff), group.currency)} ${diff > 0 ? "more" : "less"} than last time`)}
         </p>
       )}
-      {err && <p className="text-sm text-red-600">{err}</p>}
+      {err && <p className="text-sm text-owes">{err}</p>}
       <button disabled={busy} className={`${btnPrimary} w-full`}>
         Save purchase
       </button>

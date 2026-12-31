@@ -8,7 +8,7 @@ export const metadata = { title: "Privacy Policy - FairShare" };
 export default function PrivacyPage() {
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-4 px-6 py-10">
-      <h1 className="text-3xl font-bold tracking-tight">Privacy Policy</h1>
+      <h1 className="font-serif text-4xl font-semibold tracking-tight">Privacy Policy</h1>
       <p>FairShare helps flatmates split the cost of shared items by how much each person used.</p>
 
       <h2 className="text-xl font-semibold">What we store</h2>

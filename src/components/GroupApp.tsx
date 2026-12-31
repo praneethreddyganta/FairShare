@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getSupabase } from "@/lib/supabase/client";
 import { unitsLeft } from "@/lib/stock";
@@ -9,6 +10,9 @@ import LogTab from "./LogTab";
 import BalancesTab from "./BalancesTab";
 import HistoryTab from "./HistoryTab";
 import MembersTab from "./MembersTab";
+import RowButton from "./RowButton";
+import Sheet from "./Sheet";
+import { BackIcon, BellIcon, ClockIcon, EggIcon, HomeIcon, MoreIcon, PeopleIcon, ScalesIcon, TagIcon } from "./icons";
 import Notifications from "./Notifications";
 import PricesTab from "./PricesTab";
 
@@ -45,6 +49,8 @@ type State =
   | { kind: "ok"; data: GroupData };
 
 export default function GroupApp({ groupId }: { groupId: string }) {
+  const router = useRouter();
+  const [sheet, setSheet] = useState<"menu" | "notifications" | null>(null);
   const [state, setState] = useState<State>({ kind: "loading" });
   const [tab, setTab] = useState<Tab>(() => TABS.find((t) => t === askedTab()) ?? "log");
 
@@ -149,26 +155,37 @@ export default function GroupApp({ groupId }: { groupId: string }) {
   }
 
   const { data } = state;
-  const tabs: { id: Tab; label: string; badge?: number }[] = [
-    { id: "log", label: "Log" },
-    { id: "balances", label: "Balances" },
-    { id: "prices", label: "Prices" },
-    { id: "history", label: "History" },
-    { id: "members", label: "Members", badge: pendingCount },
+  const tabs: { id: Tab; label: string; icon: typeof EggIcon; badge?: number }[] = [
+    { id: "log", label: "Log", icon: EggIcon },
+    { id: "balances", label: "Balances", icon: ScalesIcon },
+    { id: "prices", label: "Prices", icon: TagIcon },
+    { id: "history", label: "History", icon: ClockIcon },
+    { id: "members", label: "Members", icon: PeopleIcon, badge: pendingCount },
   ];
 
   return (
-    <main className="mx-auto max-w-md px-4 pb-24 pt-5">
-      <header className="mb-4 flex flex-wrap items-center gap-3">
-        <div className="mr-auto">
-          <Link href="/" className="text-xs text-stone-500 underline">
-            All flats
-          </Link>
-          <h1 className="text-xl font-bold tracking-tight">{data.group.name}</h1>
-        </div>
-        <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-800">{data.me.display_name}</span>
-        <Notifications userId={data.me.user_id!} />
+    <main className="mx-auto max-w-md px-5 pb-28">
+      <header className="sticky top-0 z-10 -mx-5 mb-3 flex items-center gap-2 bg-porcelain/95 px-3 py-3 backdrop-blur">
+        <Link href="/" aria-label="All flats" className="grid h-10 w-10 place-items-center">
+          <BackIcon />
+        </Link>
+        <h1 className="min-w-0 flex-1 truncate text-center text-lg font-semibold">{data.group.name}</h1>
+        <button onClick={() => setSheet("menu")} aria-label="Menu" className="grid h-10 w-10 place-items-center">
+          <MoreIcon />
+        </button>
       </header>
+
+      {sheet === "menu" && (
+        <Sheet title={data.group.name} onClose={() => setSheet(null)}>
+          <RowButton icon={<BellIcon />} onClick={() => setSheet("notifications")}>
+            Notifications
+          </RowButton>
+          <RowButton icon={<HomeIcon />} onClick={() => router.push("/")}>
+            All flats
+          </RowButton>
+        </Sheet>
+      )}
+      <Notifications userId={data.me.user_id!} open={sheet === "notifications"} onClose={() => setSheet(null)} />
 
       {tab === "log" && <LogTab data={data} reload={load} startBuying={askedTab() === "buy"} />}
       {tab === "balances" && <BalancesTab data={data} reload={load} />}
@@ -176,17 +193,22 @@ export default function GroupApp({ groupId }: { groupId: string }) {
       {tab === "history" && <HistoryTab data={data} reload={load} />}
       {tab === "members" && <MembersTab data={data} reload={load} />}
 
-      <nav className="fixed inset-x-0 bottom-0 border-t border-stone-200 bg-white/95 backdrop-blur dark:border-stone-800 dark:bg-stone-950/95">
+      <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-sand bg-porcelain/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
         <div className="mx-auto flex max-w-md">
           {tabs.map((t) => (
             <button
               key={t.id}
-              onClick={() => setTab(t.id)}
-              className={`relative flex-1 py-3 text-sm font-medium ${tab === t.id ? "text-amber-600" : "text-stone-500"}`}
+              onClick={() => {
+                setTab(t.id);
+                window.scrollTo(0, 0);
+              }}
+              aria-current={tab === t.id ? "page" : undefined}
+              className={`relative flex flex-1 flex-col items-center gap-1 pb-2.5 pt-2.5 text-xs ${tab === t.id ? "font-semibold text-plum" : "text-espresso"}`}
             >
+              <t.icon filled={tab === t.id} />
               {t.label}
               {!!t.badge && (
-                <span className="absolute right-3 top-2 rounded-full bg-red-500 px-1.5 text-[10px] text-white">{t.badge}</span>
+                <span className="absolute left-1/2 top-1.5 ml-2 rounded-full bg-owes px-1.5 text-[10px] text-white">{t.badge}</span>
               )}
             </button>
           ))}
@@ -198,7 +220,7 @@ export default function GroupApp({ groupId }: { groupId: string }) {
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center px-6 text-center text-stone-600">
+    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center px-6 text-center text-quiet">
       <div>{children}</div>
       <Link href="/" className="mt-6 text-sm underline">
         Back to my flats

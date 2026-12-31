@@ -21,11 +21,10 @@ const HELP: Partial<Record<PushState, string>> = {
 };
 const DISMISSED = "fairshare:push-dismissed";
 
-/** Bell in the header with the settings behind it, plus a one-time offer card on the page. */
-export default function Notifications({ userId }: { userId: string }) {
+/** The settings sheet (opened from the menu), plus a one-time offer card on the page. */
+export default function Notifications({ userId, open, onClose }: { userId: string; open: boolean; onClose: () => void }) {
   const [state, setState] = useState<PushState | null>(null);
   const [prefs, setPrefs] = useState<Prefs>(ALL_ON);
-  const [open, setOpen] = useState(false);
   const [offer, setOffer] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -97,22 +96,10 @@ export default function Notifications({ userId }: { userId: string }) {
 
   return (
     <>
-      <button
-        onClick={() => setOpen(true)}
-        aria-label={state === "on" ? "Notifications are on" : "Notifications are off"}
-        className="relative grid h-9 w-9 place-items-center rounded-full border border-stone-300 dark:border-stone-700"
-      >
-        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d="M6 9a6 6 0 1 1 12 0c0 5 2 6.5 2 6.5H4S6 14 6 9Z" />
-          <path d="M10 19a2 2 0 0 0 4 0" />
-        </svg>
-        {state === "on" && <span className="absolute right-0 top-0 h-2.5 w-2.5 rounded-full border-2 border-white bg-green-600 dark:border-stone-950" />}
-      </button>
-
       {offer && !open && (
-        <div className={`${card} order-last w-full`}>
+        <div className={`${card} mb-4`}>
           <p className="font-semibold">Know before the eggs run out</p>
-          <p className="mt-1 text-sm text-stone-500">Get a notification when stock is low or a flatmate logs eggs. No emails.</p>
+          <p className="mt-1 text-sm text-quiet">Get a notification when stock is low or a flatmate logs eggs. No emails.</p>
           <div className="mt-3 flex gap-2">
             <button disabled={busy} onClick={turnOn} className={btnPrimary}>
               Turn on
@@ -121,13 +108,13 @@ export default function Notifications({ userId }: { userId: string }) {
               Not now
             </button>
           </div>
-          {note && <p className="mt-2 text-sm text-red-600">{note}</p>}
+          {note && <p className="mt-2 text-sm text-owes">{note}</p>}
         </div>
       )}
 
       {open && (
-        <Sheet title="Notifications" onClose={() => setOpen(false)}>
-          {state && HELP[state] && <p className="text-sm text-stone-500">{HELP[state]}</p>}
+        <Sheet title="Notifications" onClose={onClose}>
+          {state && HELP[state] && <p className="text-sm text-quiet">{HELP[state]}</p>}
           {state === "off" && (
             <button disabled={busy} onClick={turnOn} className={`${btnPrimary} w-full py-3`}>
               Turn on for this device
@@ -137,13 +124,13 @@ export default function Notifications({ userId }: { userId: string }) {
             <>
               <ul>
                 {LABELS.map(({ key, name, what }) => (
-                  <li key={key} className="border-t border-stone-100 first:border-0 dark:border-stone-800">
+                  <li key={key} className="border-t border-sand first:border-0">
                     <label className="flex cursor-pointer items-center justify-between gap-3 py-3">
                       <span>
                         <span className="block font-medium">{name}</span>
-                        <span className="block text-sm text-stone-500">{what}</span>
+                        <span className="block text-sm text-quiet">{what}</span>
                       </span>
-                      <input type="checkbox" role="switch" checked={prefs[key]} onChange={() => toggle(key)} className="h-6 w-6 shrink-0 accent-amber-500" />
+                      <input type="checkbox" role="switch" checked={prefs[key]} onChange={() => toggle(key)} className="h-6 w-6 shrink-0 accent-plum" />
                     </label>
                   </li>
                 ))}
@@ -159,7 +146,7 @@ export default function Notifications({ userId }: { userId: string }) {
             </>
           )}
           {note && <p className="text-sm">{note}</p>}
-          <button onClick={() => setOpen(false)} className="w-full py-2 text-sm text-stone-500 underline">
+          <button onClick={onClose} className="w-full py-2 text-sm text-quiet underline">
             Close
           </button>
         </Sheet>

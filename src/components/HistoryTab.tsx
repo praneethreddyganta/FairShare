@@ -4,7 +4,8 @@ import { useMemo, useState } from "react";
 import { getSupabase } from "@/lib/supabase/client";
 import { money, timeAgo, toMinor } from "@/lib/format";
 import { announce } from "@/lib/push";
-import { btnGhost, btnPrimary, card, input, label } from "./ui";
+import { btnGhost, btnPrimary, card, errorBox, heading, input, label } from "./ui";
+import { SmileIcon } from "./icons";
 import QtyStepper from "./QtyStepper";
 import Sheet from "./Sheet";
 import type { GroupData } from "./GroupApp";
@@ -25,7 +26,6 @@ type Entry = {
 const EMOJI = ["👍", "😂", "😮", "🔥", "💪"];
 const CHART_DAYS = 14;
 const PAGE = 30;
-const AVATARS = ["bg-amber-200", "bg-sky-200", "bg-emerald-200", "bg-rose-200", "bg-violet-200", "bg-lime-200"];
 
 /** local calendar day, sorts as text */
 const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -47,10 +47,10 @@ export default function HistoryTab({ data, reload }: { data: GroupData; reload: 
   const [day, setDay] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [editing, setEditing] = useState<Entry | null>(null);
+  const [allEdits, setAllEdits] = useState(false);
   const [limit, setLimit] = useState(PAGE);
   const cur = group.currency;
   const name = (id: unknown) => members.find((m) => m.id === id)?.display_name ?? "?";
-  const color = (id: string) => AVATARS[members.findIndex((m) => m.id === id) % AVATARS.length];
 
   const entries = useMemo<Entry[]>(() => {
     const l: Entry[] = allLogs.map((x) => ({
@@ -126,13 +126,13 @@ export default function HistoryTab({ data, reload }: { data: GroupData; reload: 
   };
 
   const chip = (on: boolean) =>
-    `shrink-0 rounded-full px-3 py-1.5 text-sm font-medium ${on ? "bg-amber-500 text-stone-900" : "border border-stone-300 dark:border-stone-700"}`;
+    `shrink-0 rounded-full px-3 py-1.5 text-sm font-medium ${on ? "bg-plum text-white" : "border border-taupe/70 bg-card"}`;
 
   return (
-    <div className="space-y-4">
-      {err && <p className="rounded-lg bg-red-100 px-3 py-2 text-sm text-red-700">{err}</p>}
+    <div className="space-y-5">
+      {err && <p className={errorBox}>{err}</p>}
 
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+      <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1">
         <button aria-pressed={!who} onClick={() => setWho(null)} className={chip(!who)}>
           Everyone
         </button>
@@ -148,97 +148,74 @@ export default function HistoryTab({ data, reload }: { data: GroupData; reload: 
       <DayBars bars={bars} unit={item.unit} picked={day} onPick={(k) => setDay(day === k ? null : k)} />
 
       {visible.length === 0 && (
-        <div className={`${card} text-stone-500`}>{day ? `Nothing on ${dayName(day)}.` : "Nothing logged yet."}</div>
+        <div className={`${card} text-quiet`}>{day ? `Nothing on ${dayName(day)}.` : "Nothing logged yet."}</div>
       )}
 
       {[...groups].map(([key, list]) => (
-        <section key={key} className={card}>
+        <section key={key}>
           <div className="flex items-baseline justify-between">
-            <h2 className="font-semibold">{dayName(key)}</h2>
-            <p className="text-sm text-stone-500">{ateOn(key)} eaten</p>
+            <h2 className={heading}>{dayName(key)}</h2>
+            <p className="text-sm text-quiet">{ateOn(key)} eaten</p>
           </div>
-          <ul className="mt-2">
+          <ul className="divide-y divide-sand border-b border-sand">
             {list.map((e) => {
               const id = `${e.kind}-${e.id}`;
               const counts = EMOJI.map((x) => ({ x, by: reactions.filter((r) => r.target_id === e.id && r.emoji === x).map((r) => r.member_id) }));
-              const some = counts.filter((c) => c.by.length > 0);
+              const shown = open === id ? counts : counts.filter((c) => c.by.length > 0);
               return (
-                <li key={id} className="border-t border-stone-100 py-2 first:border-0 dark:border-stone-800">
-                  <button
-                    onClick={() => setOpen(open === id ? null : id)}
-                    aria-expanded={open === id}
-                    className={`flex w-full items-center gap-3 text-left ${e.deleted ? "opacity-50" : ""}`}
-                  >
-                    <span aria-hidden className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-sm font-bold text-stone-900 ${color(e.memberId)}`}>
-                      {name(e.memberId).slice(0, 1).toUpperCase()}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className={`block ${e.deleted ? "line-through" : ""}`}>
+                <li key={id} className="py-3">
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => setOpen(open === id ? null : id)}
+                      aria-expanded={open === id}
+                      className={`min-w-0 flex-1 text-left ${e.deleted ? "opacity-50" : ""}`}
+                    >
+                      <span className={`block ${e.kind === "purchase" ? "font-medium" : ""} ${e.deleted ? "line-through" : ""}`}>
                         {e.carried
                           ? `${e.qty} carried over, paid by ${name(e.memberId)}`
                           : e.kind === "log"
                             ? `${name(e.memberId)} ate ${e.qty}`
                             : `${name(e.memberId)} bought ${e.qty} for ${money(e.amount ?? 0, cur)}`}
                       </span>
-                      <span className="block text-xs text-stone-500">
-                        {new Date(e.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
-                        {e.byId !== e.memberId && ` · entered by ${name(e.byId)}`}
-                        {e.settled && " · settled"}
+                      <span className="block text-xs text-quiet">
+                        entered by {name(e.byId)}{" "}
+                        <span className="whitespace-nowrap">
+                          · {new Date(e.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
+                          {e.settled && " · settled"}
+                          <SmileIcon className="ml-1.5 inline h-4 w-4" />
+                          <span className="sr-only">React</span>
+                        </span>
                       </span>
-                    </span>
-                    <span aria-hidden className={`text-lg font-bold ${e.kind === "purchase" ? "text-green-700 dark:text-green-400" : "text-stone-500"}`}>
-                      {e.kind === "purchase" ? "+" : "−"}
-                      {e.qty}
-                    </span>
-                  </button>
-
-                  {some.length > 0 && open !== id && (
-                    <div className="ml-12 mt-1 flex flex-wrap gap-1">
-                      {some.map(({ x, by }) => (
+                    </button>
+                    {!e.settled && !e.deleted && (
+                      <button onClick={() => setEditing(e)} className={btnGhost}>
+                        Edit
+                      </button>
+                    )}
+                    {!e.settled && (
+                      <button
+                        onClick={async () => setErr(await patch(e, { deleted_at: e.deleted ? null : new Date().toISOString() }))}
+                        className={btnGhost}
+                      >
+                        {e.deleted ? "Redo" : "Undo"}
+                      </button>
+                    )}
+                  </div>
+                  {shown.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {shown.map(({ x, by }) => (
                         <button
                           key={x}
                           onClick={() => react(e, x)}
+                          aria-pressed={by.includes(me.id)}
+                          aria-label={`React ${x}`}
                           title={by.map(name).join(", ")}
-                          aria-label={`${x} from ${by.map(name).join(", ")}`}
-                          className={`rounded-full px-2 py-0.5 text-sm ${by.includes(me.id) ? "bg-amber-200 text-stone-900" : "bg-stone-100 dark:bg-stone-800"}`}
+                          className={`rounded-full px-2.5 py-1 active:scale-110 ${open === id ? "text-lg" : "text-sm"} ${by.includes(me.id) ? "bg-plum/25" : "bg-beige"}`}
                         >
-                          {x} {by.length}
+                          {x}
+                          {by.length > 0 && <span className="ml-1 text-xs">{by.length}</span>}
                         </button>
                       ))}
-                    </div>
-                  )}
-
-                  {open === id && (
-                    <div className="ml-12 mt-2 space-y-2">
-                      <div className="flex gap-1">
-                        {counts.map(({ x, by }) => (
-                          <button
-                            key={x}
-                            onClick={() => react(e, x)}
-                            aria-pressed={by.includes(me.id)}
-                            aria-label={`React ${x}`}
-                            className={`rounded-full px-2.5 py-1.5 text-lg active:scale-125 ${by.includes(me.id) ? "bg-amber-200 text-stone-900" : "bg-stone-100 dark:bg-stone-800"}`}
-                          >
-                            {x}
-                            {by.length > 0 && <span className="ml-1 text-xs">{by.length}</span>}
-                          </button>
-                        ))}
-                      </div>
-                      {!e.settled && (
-                        <div className="flex gap-2">
-                          {!e.deleted && (
-                            <button onClick={() => setEditing(e)} className={btnGhost}>
-                              Edit
-                            </button>
-                          )}
-                          <button
-                            onClick={async () => setErr(await patch(e, { deleted_at: e.deleted ? null : new Date().toISOString() }))}
-                            className={btnGhost}
-                          >
-                            {e.deleted ? "Redo" : "Undo"}
-                          </button>
-                        </div>
-                      )}
                     </div>
                   )}
                 </li>
@@ -255,16 +232,21 @@ export default function HistoryTab({ data, reload }: { data: GroupData; reload: 
       )}
 
       {edits.length > 0 && (
-        <details className={card}>
-          <summary className={`${label} cursor-pointer`}>Edit trail</summary>
-          <ul className="mt-2 space-y-1 text-sm">
-            {edits.slice(0, 20).map((a) => (
-              <li key={a.id} className="text-stone-600 dark:text-stone-400">
-                {describe(a)} <span className="text-xs text-stone-500">· {timeAgo(a.at)}</span>
+        <section className="rounded-2xl bg-sand/60 p-4">
+          <h2 className={heading}>Edit trail</h2>
+          <ul className="mt-2 divide-y divide-taupe/50 text-sm">
+            {edits.slice(0, allEdits ? 20 : 4).map((a) => (
+              <li key={a.id} className="py-2">
+                {describe(a)} <span className="text-quiet">· {timeAgo(a.at)}</span>
               </li>
             ))}
           </ul>
-        </details>
+          {edits.length > 4 && !allEdits && (
+            <button onClick={() => setAllEdits(true)} className="mt-1 text-sm underline underline-offset-4">
+              Show more
+            </button>
+          )}
+        </section>
       )}
 
       {editing && (
@@ -306,12 +288,12 @@ function DayBars({
   return (
     <div className={card}>
       <div className="flex items-baseline justify-between">
-        <p className={label}>Eaten each day</p>
-        <p aria-live="polite" className="text-sm text-stone-500">
+        <h2 className="font-medium">Eaten each day</h2>
+        <p aria-live="polite" className="text-sm text-quiet">
           {shown ? `${dayName(shown.key)}: ${shown.qty}` : `${total} ${unit}s in ${bars.length} days`}
         </p>
       </div>
-      <div className="mt-3 flex h-28 items-stretch gap-0.5 border-b border-stone-200 dark:border-stone-700">
+      <div className="mt-3 flex h-28 items-stretch gap-0.5 border-b border-sand">
         {bars.map((b, i) => (
           <button
             key={b.key}
@@ -321,17 +303,17 @@ function DayBars({
             title={`${dayName(b.key)}: ${b.qty}`}
             className="group flex flex-1 flex-col items-center justify-end"
           >
-            {b.qty > 0 && (picked === b.key || (!picked && i === top)) && <span className="text-xs text-stone-500">{b.qty}</span>}
+            {b.qty > 0 && (picked === b.key || (!picked && i === top)) && <span className="text-xs text-quiet">{b.qty}</span>}
             <span
               style={{ height: `${(b.qty / max) * 80}%` }}
-              className={`w-full max-w-6 rounded-t bg-amber-700 transition-[height,opacity] group-hover:opacity-80 dark:bg-amber-600 ${
+              className={`w-full max-w-6 rounded-t bg-plum transition-[height,opacity] group-hover:opacity-80 ${
                 picked && picked !== b.key ? "opacity-40" : ""
               }`}
             />
           </button>
         ))}
       </div>
-      <div className="mt-1 flex justify-between text-xs text-stone-500">
+      <div className="mt-1 flex justify-between text-xs text-quiet">
         <span>{dayName(bars[0].key)}</span>
         <span>Today</span>
       </div>
@@ -381,7 +363,7 @@ function EditSheet({
             <input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" className={`${input} w-full`} />
           </label>
         )}
-        {err && <p className="text-sm text-red-600">{err}</p>}
+        {err && <p className="text-sm text-owes">{err}</p>}
         <div className="grid grid-cols-2 gap-2">
           <button type="button" onClick={onClose} className={`${btnGhost} py-3`}>
             Cancel

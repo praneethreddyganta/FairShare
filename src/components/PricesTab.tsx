@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { money } from "@/lib/format";
 import { priceTrend, pricePoints, spentInMonth, type PricePoint } from "@/lib/prices";
-import { card, label } from "./ui";
+import { card, heading, label } from "./ui";
 import type { GroupData } from "./GroupApp";
 
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
@@ -28,7 +28,7 @@ export default function PricesTab({ data }: { data: GroupData }) {
     return (
       <div className={card}>
         <p className="font-semibold">No prices yet</p>
-        <p className="mt-1 text-stone-500">Add a purchase on the Log tab and its price per {item.unit} shows up here.</p>
+        <p className="mt-1 text-quiet">Add a purchase on the Log tab and its price per {item.unit} shows up here.</p>
       </div>
     );
   }
@@ -44,17 +44,17 @@ export default function PricesTab({ data }: { data: GroupData }) {
         <p className="mt-1 text-4xl font-bold">{per(latest.unit)}</p>
         {trend ? (
           <p className="mt-1 text-sm">
-            <b className={trend.dir === "up" ? "text-red-600 dark:text-red-400" : trend.dir === "down" ? "text-green-700 dark:text-green-400" : ""}>
+            <b className={trend.dir === "up" ? "text-owes" : trend.dir === "down" ? "text-owed" : ""}>
               {trend.dir === "up" ? "▲ Rising" : trend.dir === "down" ? "▼ Falling" : "Steady"}
             </b>{" "}
-            <span className="text-stone-500">
+            <span className="text-quiet">
               {trend.dir === "steady"
                 ? `close to your recent ${per(trend.usual)}`
                 : `${Math.abs(Math.round(trend.pct))}% ${trend.dir === "up" ? "above" : "below"} your recent ${per(trend.usual)}`}
             </span>
           </p>
         ) : (
-          <p className="mt-1 text-sm text-stone-500">One more purchase and you will see if prices are going up or down.</p>
+          <p className="mt-1 text-sm text-quiet">One more purchase and you will see if prices are going up or down.</p>
         )}
         {points.length > 1 && <PriceChart points={points.slice(-20)} per={per} unit={item.unit} />}
       </div>
@@ -66,16 +66,16 @@ export default function PricesTab({ data }: { data: GroupData }) {
         <Stat name="Cheapest" value={per(cheapest.unit)} note={day(cheapest.at)} />
       </div>
 
-      <div className={card}>
-        <p className={label}>Every purchase</p>
-        <ul className="mt-2">
+      <section>
+        <h2 className={heading}>Every purchase</h2>
+        <ul className="mt-1">
           {[...points].reverse().map((p) => (
-            <li key={p.id} className="flex items-center justify-between gap-3 border-t border-stone-100 py-2 first:border-0 dark:border-stone-800">
+            <li key={p.id} className="flex items-center justify-between gap-3 border-t border-sand py-3 first:border-0">
               <div>
                 <p>
                   {p.qty} for {money(p.amount, cur)}
                 </p>
-                <p className="text-xs text-stone-500">
+                <p className="text-xs text-quiet">
                   {day(p.at)} · {payer(p.id)} paid
                 </p>
               </div>
@@ -86,7 +86,7 @@ export default function PricesTab({ data }: { data: GroupData }) {
             </li>
           ))}
         </ul>
-      </div>
+      </section>
     </div>
   );
 }
@@ -94,19 +94,19 @@ export default function PricesTab({ data }: { data: GroupData }) {
 function Stat({ name, value, note }: { name: string; value: string; note?: string }) {
   return (
     <div className={card}>
-      <p className="text-xs text-stone-500">{name}</p>
+      <p className="text-xs text-quiet">{name}</p>
       <p className="mt-1 text-xl font-bold">{value}</p>
-      {note && <p className="text-xs text-stone-500">{note}</p>}
+      {note && <p className="text-xs text-quiet">{note}</p>}
     </div>
   );
 }
 
 function Change({ value, cur }: { value: number | null; cur: string }) {
-  if (value === null) return <p className="text-xs text-stone-500">first</p>;
+  if (value === null) return <p className="text-xs text-quiet">first</p>;
   const v = Math.round(value);
-  if (v === 0) return <p className="text-xs text-stone-500">same</p>;
+  if (v === 0) return <p className="text-xs text-quiet">same</p>;
   return (
-    <p className={`text-xs ${v > 0 ? "text-red-600 dark:text-red-400" : "text-green-700 dark:text-green-400"}`}>
+    <p className={`text-xs ${v > 0 ? "text-owes" : "text-owed"}`}>
       {v > 0 ? "▲" : "▼"} {money(Math.abs(v), cur)}
     </p>
   );
@@ -143,27 +143,27 @@ function PriceChart({ points, per, unit }: { points: PricePoint[]; per: (u: numb
     <figure className="mt-4">
       <figcaption aria-live="polite" className="text-sm">
         <b>{per(shown.unit)}</b>{" "}
-        <span className="text-stone-500">
+        <span className="text-quiet">
           on {day(shown.at)}, {shown.qty} {unit}s
         </span>
       </figcaption>
       <svg viewBox={`0 0 ${W} ${H}`} className="mt-1 w-full" role="group" aria-label={`Price per ${unit} for the last ${points.length} purchases`}>
         {axis.map((v) => (
           <g key={v}>
-            <line x1={PAD.left} x2={W - PAD.right} y1={y(v)} y2={y(v)} className="stroke-stone-200 dark:stroke-stone-800" />
-            <text x={PAD.left - 6} y={y(v) + 3.5} textAnchor="end" className="fill-stone-500 text-[10px] tabular-nums">
+            <line x1={PAD.left} x2={W - PAD.right} y1={y(v)} y2={y(v)} className="stroke-sand" />
+            <text x={PAD.left - 6} y={y(v) + 3.5} textAnchor="end" className="fill-quiet text-[10px] tabular-nums">
               {per(v)}
             </text>
           </g>
         ))}
-        <line x1={x(at)} x2={x(at)} y1={PAD.top} y2={H - PAD.bottom} className="stroke-stone-400" />
+        <line x1={x(at)} x2={x(at)} y1={PAD.top} y2={H - PAD.bottom} className="stroke-taupe" />
         <polyline
           points={points.map((p, i) => `${x(i)},${y(p.unit)}`).join(" ")}
           fill="none"
           strokeWidth={2}
           strokeLinejoin="round"
           strokeLinecap="round"
-          className="stroke-amber-700 dark:stroke-amber-600"
+          className="stroke-plum"
         />
         {points.map((p, i) => (
           <circle
@@ -172,13 +172,13 @@ function PriceChart({ points, per, unit }: { points: PricePoint[]; per: (u: numb
             cy={y(p.unit)}
             r={p === shown ? 6 : 4}
             strokeWidth={2}
-            className="fill-amber-700 stroke-white dark:fill-amber-600 dark:stroke-stone-900"
+            className="fill-plum stroke-card"
           />
         ))}
-        <text x={PAD.left} y={H - 6} className="fill-stone-500 text-[10px]">
+        <text x={PAD.left} y={H - 6} className="fill-quiet text-[10px]">
           {day(points[0].at)}
         </text>
-        <text x={W - PAD.right} y={H - 6} textAnchor="end" className="fill-stone-500 text-[10px]">
+        <text x={W - PAD.right} y={H - 6} textAnchor="end" className="fill-quiet text-[10px]">
           {day(points[points.length - 1].at)}
         </text>
         {points.map((p, i) => (

@@ -32,6 +32,9 @@ Shared-flat stock tracker. Everyone taps how many they ate; the cost is split by
 3. In Vercel → Settings → Environment Variables add `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (Supabase → Project Settings → API) and `CRON_SECRET` (any long random text). Keep the last three secret. Redeploy.
 4. Each person opens the app, taps the bell and turns notifications on, once per device. On iPhone, add the app to the Home Screen first.
 
+## Look
+Colors and fonts are the tokens in `src/app/globals.css` (porcelain, beige, sand, taupe, espresso, plum); shared pieces are in `src/components/ui.ts`, `icons.tsx`, `RowButton.tsx` and `Sheet.tsx`. Photos are `public/photo-*.webp`. There is one look, also when the phone is in dark mode.
+
 ## Setup (one time)
 1. **Supabase**: create a project → SQL Editor → paste `supabase/schema.sql` → Run.
    Already set up with an earlier schema? Run `supabase/upgrade-001.sql` and then `supabase/upgrade-002.sql` once instead, before deploying.

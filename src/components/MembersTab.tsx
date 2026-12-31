@@ -3,8 +3,18 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getSupabase } from "@/lib/supabase/client";
-import { btnGhost, btnPrimary, card, input, label } from "./ui";
+import type { Member } from "@/lib/types";
+import { AddPersonIcon, CopyIcon, DotsIcon, LinkIcon, MailIcon } from "./icons";
+import RowButton from "./RowButton";
+import Sheet, { ConfirmSheet } from "./Sheet";
+import { btnGhost, btnPrimary, card, errorBox, heading, input } from "./ui";
 import type { GroupData } from "./GroupApp";
+
+type Open =
+  | { kind: "member"; member: Member }
+  | { kind: "gmail"; member: Member }
+  | { kind: "invite" | "email" | "nameOnly" }
+  | { kind: "confirm"; title: string; text: string; action: string; run: () => Promise<unknown> };
 
 export default function MembersTab({ data, reload }: { data: GroupData; reload: () => Promise<void> }) {
   const { group, members, me } = data;
@@ -12,9 +22,9 @@ export default function MembersTab({ data, reload }: { data: GroupData; reload: 
   const isHead = me.role === "head";
   const [code, setCode] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-  const [nameOnly, setNameOnly] = useState("");
-  const [emailName, setEmailName] = useState("");
+  const [copied, setCopied] = useState<"link" | "code" | null>(null);
+  const [open, setOpen] = useState<Open | null>(null);
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
 
   useEffect(() => {
@@ -31,6 +41,13 @@ export default function MembersTab({ data, reload }: { data: GroupData; reload: 
   const active = members.filter((m) => m.status === "active");
   const pending = members.filter((m) => m.status === "pending");
 
+  function show(next: Open | null) {
+    setErr(null);
+    setName("");
+    setEmail("");
+    setOpen(next);
+  }
+
   async function rpc(fn: string, args: Record<string, unknown>) {
     setErr(null);
     const { data: d, error } = await getSupabase().rpc(fn, args);
@@ -42,165 +59,255 @@ export default function MembersTab({ data, reload }: { data: GroupData; reload: 
     return d ?? true;
   }
 
-  async function regenerate() {
-    if (!window.confirm("Make a new invite link? The old one stops working and unapproved requests are cleared. Current members stay.")) return;
-    const c = await rpc("regenerate_invite", { p_group: group.id });
-    if (typeof c === "string") setCode(c);
+  async function copy(what: "link" | "code", text: string) {
+    await navigator.clipboard.writeText(text);
+    setCopied(what);
+    setTimeout(() => setCopied(null), 1500);
   }
 
   async function addNameOnly(e: React.FormEvent) {
     e.preventDefault();
-    if (!nameOnly.trim()) return;
+    if (!name.trim()) return;
     setErr(null);
-    const { error } = await getSupabase().from("members").insert({ group_id: group.id, display_name: nameOnly.trim() });
+    const { error } = await getSupabase().from("members").insert({ group_id: group.id, display_name: name.trim() });
     if (error) return setErr(error.message);
-    setNameOnly("");
     await reload();
+    show(null);
   }
 
   async function addByEmail(e: React.FormEvent) {
     e.preventDefault();
-    if (!email.trim()) return;
-    const ok = await rpc("add_member_by_email", { p_group: group.id, p_name: emailName, p_email: email });
-    if (ok) {
-      setEmail("");
-      setEmailName("");
-    }
+    if (email.trim() && (await rpc("add_member_by_email", { p_group: group.id, p_name: name, p_email: email }))) show(null);
   }
 
-  async function linkEmail(id: string, who: string) {
-    const address = window.prompt(`Gmail address for ${who}`);
-    if (address?.trim()) await rpc("link_member_email", { p_member: id, p_email: address });
+  async function linkGmail(e: React.FormEvent, member: Member) {
+    e.preventDefault();
+    if (email.trim() && (await rpc("link_member_email", { p_member: member.id, p_email: email }))) show(null);
   }
 
-  async function leave() {
-    if (!window.confirm("Leave this flat? Your past entries stay so the maths still works.")) return;
-    const ok = await rpc("leave_group", { p_group: group.id });
-    if (ok) router.push("/");
-  }
+  const askNewLink = () =>
+    show({
+      kind: "confirm",
+      title: "Make a new invite link?",
+      text: "The old one stops working and unapproved requests are cleared. Current members stay.",
+      action: "New link",
+      run: async () => {
+        const c = await rpc("regenerate_invite", { p_group: group.id });
+        if (typeof c === "string") setCode(c);
+      },
+    });
+
+  const askLeave = () =>
+    show({
+      kind: "confirm",
+      title: "Leave this flat?",
+      text: "Your past entries stay so the maths still works.",
+      action: "Leave",
+      run: async () => {
+        if (await rpc("leave_group", { p_group: group.id })) router.push("/");
+      },
+    });
+
+  const problem = err && <p className="text-sm text-owes">{err}</p>;
 
   return (
-    <div className="space-y-4">
-      {err && <p className="rounded-lg bg-red-100 px-3 py-2 text-sm text-red-700">{err}</p>}
+    <div className="space-y-6">
+      {err && !open && <p className={errorBox}>{err}</p>}
 
       {isHead && pending.length > 0 && (
-        <div className={`${card} space-y-2 border-amber-400`}>
-          <p className={label}>Join requests</p>
-          {pending.map((m) => (
-            <div key={m.id} className="flex items-center justify-between gap-2">
-              <div>
-                <p className="font-medium">{m.display_name}</p>
-                <p className="text-xs text-stone-500">{m.email}</p>
+        <section>
+          <h2 className={heading}>Join requests</h2>
+          <div className={`${card} mt-3 space-y-3 border-plum`}>
+            {pending.map((m) => (
+              <div key={m.id} className="space-y-2">
+                <div>
+                  <p className="font-medium">{m.display_name}</p>
+                  <p className="break-all text-sm text-quiet">{m.email}</p>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button onClick={() => rpc("reject_member", { p_member: m.id })} className={btnGhost}>
+                    Reject
+                  </button>
+                  <button onClick={() => rpc("approve_member", { p_member: m.id })} className={`${btnPrimary} rounded-xl py-2`}>
+                    Approve
+                  </button>
+                </div>
               </div>
-              <div className="flex gap-1">
-                <button onClick={() => rpc("approve_member", { p_member: m.id })} className={btnPrimary}>
-                  Approve
-                </button>
-                <button onClick={() => rpc("reject_member", { p_member: m.id })} className={btnGhost}>
-                  Reject
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        </section>
       )}
 
-      <div className={`${card} space-y-2`}>
-        <p className={label}>Members</p>
-        {active.map((m) => (
-          <div key={m.id} className="flex items-center justify-between gap-2 border-t border-stone-100 py-1 first:border-0 dark:border-stone-800">
-            <div>
-              <p className="font-medium">
-                {m.display_name}
-                {m.role === "head" && <span className="ml-2 text-xs text-amber-600">head</span>}
-                {m.id === me.id && <span className="ml-2 text-xs text-stone-500">you</span>}
-              </p>
-              <p className="text-xs text-stone-500">{m.user_id ? m.email : m.email ? `${m.email} (not signed in yet)` : "no account"}</p>
-            </div>
-            {isHead && m.id !== me.id && (
-              <div className="flex gap-1">
-                {m.user_id && (
-                  <button
-                    onClick={() => window.confirm(`Make ${m.display_name} the head? You'll become a regular member.`) && rpc("transfer_head", { p_group: group.id, p_to: m.id })}
-                    className={btnGhost}
-                  >
-                    Make head
-                  </button>
-                )}
-                {!m.user_id && (
-                  <button onClick={() => linkEmail(m.id, m.display_name)} className={btnGhost}>
-                    Link Gmail
-                  </button>
-                )}
-                <button
-                  onClick={() => window.confirm(`Remove ${m.display_name}? Their past entries stay.`) && rpc("remove_member", { p_member: m.id })}
-                  className={btnGhost}
-                >
-                  Remove
-                </button>
+      <section>
+        <h2 className={heading}>Members</h2>
+        <ul className={`${card} mt-3 divide-y divide-sand py-1`}>
+          {active.map((m) => (
+            <li key={m.id} className="flex items-center justify-between gap-2 py-3">
+              <div className="min-w-0">
+                <p className="font-medium">
+                  {m.display_name}
+                  {(m.role === "head" || m.id === me.id) && (
+                    <span className="ml-2 text-sm font-normal text-clay">
+                      {[m.role === "head" && "Head", m.id === me.id && "you"].filter(Boolean).join(" · ")}
+                    </span>
+                  )}
+                </p>
+                <p className="break-all text-sm text-quiet">{m.email ?? "no account"}</p>
+                {m.email && !m.user_id && <p className="text-sm text-quiet">(not signed in yet)</p>}
               </div>
-            )}
-          </div>
-        ))}
-      </div>
+              {isHead && m.id !== me.id && (
+                <button onClick={() => show({ kind: "member", member: m })} aria-label={`Options for ${m.display_name}`} className={btnGhost}>
+                  <DotsIcon className="h-5 w-6" />
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
 
       {isHead && code && (
-        <div className={`${card} space-y-3`}>
-          <p className={label}>Invite</p>
-          <p className="break-all text-sm text-stone-600 dark:text-stone-400">{link}</p>
-          <p className="text-sm">
-            Code: <b className="tracking-wider">{code}</b>
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <button
-              onClick={async () => {
-                await navigator.clipboard.writeText(link);
-                setCopied(true);
-                setTimeout(() => setCopied(false), 1500);
-              }}
-              className={btnGhost}
-            >
-              {copied ? "Copied" : "Copy link"}
+        <section>
+          <h2 className={heading}>Invite</h2>
+          <div className="mt-3 space-y-2">
+            <RowButton icon={<LinkIcon />} onClick={() => show({ kind: "invite" })}>
+              Invite link
+            </RowButton>
+            <div className={`${card} flex items-center justify-between py-2.5`}>
+              <p>
+                Code: <b className="ml-1 font-semibold">{code}</b>
+              </p>
+              <button onClick={() => copy("code", code)} aria-label="Copy code" className="flex h-9 items-center text-sm text-quiet">
+                {copied === "code" ? "Copied" : <CopyIcon className="h-6 w-6 text-ink" />}
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+
+      <section>
+        <h2 className={heading}>Add member</h2>
+        <div className="mt-3 space-y-2">
+          {isHead && (
+            <RowButton icon={<MailIcon />} onClick={() => show({ kind: "email" })}>
+              Add by email (approve instantly)
+            </RowButton>
+          )}
+          <RowButton icon={<AddPersonIcon />} onClick={() => show({ kind: "nameOnly" })}>
+            Add a flatmate without an account
+          </RowButton>
+        </div>
+      </section>
+
+      <button onClick={askLeave} className="w-full py-2 font-medium text-plum underline underline-offset-4">
+        Leave this flat
+      </button>
+
+      {open?.kind === "confirm" && (
+        <ConfirmSheet title={open.title} text={open.text} action={open.action} onConfirm={open.run} onClose={() => setOpen(null)} />
+      )}
+
+      {open?.kind === "invite" && (
+        <Sheet title="Invite link" onClose={() => show(null)}>
+          <p className="break-all rounded-xl bg-beige px-3 py-2.5">{link}</p>
+          <p className="text-sm text-quiet">Anyone who opens the link is only a request until you approve them.</p>
+          <div className="grid grid-cols-2 gap-2">
+            <button onClick={() => copy("link", link)} className={btnPrimary}>
+              {copied === "link" ? "Copied" : "Copy link"}
             </button>
             <a
               href={`https://wa.me/?text=${encodeURIComponent(`Join ${group.name} on FairShare: ${link}`)}`}
               target="_blank"
               rel="noreferrer"
-              className={btnGhost}
+              className={`${btnGhost} grid place-items-center text-base`}
             >
               WhatsApp
             </a>
-            <button onClick={regenerate} className={btnGhost}>
-              New link
+          </div>
+          <button onClick={askNewLink} className="w-full py-1 text-sm text-quiet underline underline-offset-4">
+            Replace with a new link
+          </button>
+        </Sheet>
+      )}
+
+      {open?.kind === "email" && (
+        <Sheet title="Add by email" onClose={() => show(null)}>
+          <form onSubmit={addByEmail} className="space-y-3">
+            <input autoFocus aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" className={`${input} w-full`} />
+            <input aria-label="Gmail address" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@gmail.com" type="email" className={`${input} w-full`} />
+            <p className="text-sm text-quiet">They are approved at once and get in when they sign in with this Gmail.</p>
+            {problem}
+            <button disabled={!email.trim()} className={`${btnPrimary} w-full`}>
+              Add
+            </button>
+          </form>
+        </Sheet>
+      )}
+
+      {open?.kind === "nameOnly" && (
+        <Sheet title="Add a flatmate without an account" onClose={() => show(null)}>
+          <form onSubmit={addNameOnly} className="space-y-3">
+            <input autoFocus aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" maxLength={40} className={`${input} w-full`} />
+            <p className="text-sm text-quiet">Anyone here can log eggs for them. The head can link a Gmail later.</p>
+            {problem}
+            <button disabled={!name.trim()} className={`${btnPrimary} w-full`}>
+              Add
+            </button>
+          </form>
+        </Sheet>
+      )}
+
+      {open?.kind === "gmail" && (
+        <Sheet title={`Link a Gmail to ${open.member.display_name}`} onClose={() => show(null)}>
+          <form onSubmit={(e) => linkGmail(e, open.member)} className="space-y-3">
+            <input autoFocus aria-label="Gmail address" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@gmail.com" type="email" className={`${input} w-full`} />
+            {problem}
+            <button disabled={!email.trim()} className={`${btnPrimary} w-full`}>
+              Link
+            </button>
+          </form>
+        </Sheet>
+      )}
+
+      {open?.kind === "member" && (
+        <Sheet title={open.member.display_name} onClose={() => show(null)}>
+          <div className="space-y-2">
+            {open.member.user_id ? (
+              <button
+                onClick={() =>
+                  show({
+                    kind: "confirm",
+                    title: `Make ${open.member.display_name} the head?`,
+                    text: "You'll become a regular member.",
+                    action: "Make head",
+                    run: () => rpc("transfer_head", { p_group: group.id, p_to: open.member.id }),
+                  })
+                }
+                className={`${btnGhost} w-full py-3 text-base`}
+              >
+                Make head
+              </button>
+            ) : (
+              <button onClick={() => show({ kind: "gmail", member: open.member })} className={`${btnGhost} w-full py-3 text-base`}>
+                Link Gmail
+              </button>
+            )}
+            <button
+              onClick={() =>
+                show({
+                  kind: "confirm",
+                  title: `Remove ${open.member.display_name}?`,
+                  text: "Their past entries stay.",
+                  action: "Remove",
+                  run: () => rpc("remove_member", { p_member: open.member.id }),
+                })
+              }
+              className={`${btnGhost} w-full py-3 text-base text-owes`}
+            >
+              Remove from flat
             </button>
           </div>
-          <p className="text-xs text-stone-500">Anyone who opens the link is only a request until you approve them.</p>
-        </div>
+        </Sheet>
       )}
-
-      {isHead && (
-        <form onSubmit={addByEmail} className={`${card} space-y-2`}>
-          <p className={label}>Add by Gmail (approved instantly)</p>
-          <input value={emailName} onChange={(e) => setEmailName(e.target.value)} placeholder="Name" className={`${input} w-full`} />
-          <div className="flex gap-2">
-            <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@gmail.com" type="email" className={`${input} flex-1`} />
-            <button className={btnPrimary}>Add</button>
-          </div>
-        </form>
-      )}
-
-      <form onSubmit={addNameOnly} className={`${card} space-y-2`}>
-        <p className={label}>Add a flatmate without an account</p>
-        <div className="flex gap-2">
-          <input value={nameOnly} onChange={(e) => setNameOnly(e.target.value)} placeholder="Name" maxLength={40} className={`${input} flex-1`} />
-          <button className={btnGhost}>Add</button>
-        </div>
-        <p className="text-xs text-stone-500">Anyone here can log eggs for them. The head can link a Gmail later.</p>
-      </form>
-
-      <button onClick={leave} className="w-full py-2 text-sm text-red-600 underline">
-        Leave this flat
-      </button>
     </div>
   );
 }
