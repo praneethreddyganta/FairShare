@@ -539,13 +539,15 @@ end $$;
 revoke all on function public.rename_me(uuid, text) from public, anon;
 grant execute on function public.rename_me(uuid, text) to authenticated;
 
--- a short tag beside a name, like a WhatsApp group member tag. Anyone in the flat can set anyone's.
+-- a short tag beside a name. You set only your own, not even the head can set someone else's.
 create function public.set_tag(p_member uuid, p_tag text) returns void
 language plpgsql security definer set search_path = public as $$
-declare gid uuid; t text := nullif(trim(p_tag), '');
+declare m members; t text := nullif(trim(p_tag), '');
 begin
-  select group_id into gid from members where id = p_member and status = 'active';
-  if gid is null or not is_active_member(gid) then raise exception 'not allowed'; end if;
+  select * into m from members where id = p_member and status = 'active';
+  if m.id is null or m.id is distinct from my_member_id(m.group_id) then
+    raise exception 'you can only change your own tag';
+  end if;
   if char_length(t) > 30 then raise exception 'a tag can be up to 30 letters'; end if;
   update members set tag = t where id = p_member;
 end $$;
