@@ -1,4 +1,5 @@
 // Wording of every push notification. Pure functions, no I/O.
+import type { Moment } from "./memes";
 import type { StockStatus } from "./stock";
 
 export type Push = { title: string; body: string; url: string; tag: string; stock?: number };
@@ -24,11 +25,11 @@ export function atePush(
   groupId: string,
   flat: string,
   unit: string,
-  e: { id: string; actor: string; eater: string; qty: number; stock: number },
+  e: { id: string; actor: string; eater: string; qty: number; stock: number; line?: string | null; day?: string | null },
 ): Push {
   return {
     title: e.actor === e.eater ? `${e.eater} ate ${units(e.qty, unit)}` : `${e.actor} logged ${units(e.qty, unit)} for ${e.eater}`,
-    body: `${units(e.stock, unit)} left in ${flat}.`,
+    body: `${e.line ? `${e.eater}: ${e.line} ` : ""}${e.day ? `For ${e.day}. ` : ""}${units(e.stock, unit)} left in ${flat}.`,
     url: `/g/${groupId}?tab=history`,
     tag: `log-${e.id}`,
     stock: e.stock,
@@ -50,7 +51,7 @@ export function boughtPush(
   };
 }
 
-export type Today = { groupId: string; flat: string; unit: string; eaten: number; status: StockStatus };
+export type Today = { groupId: string; flat: string; unit: string; eaten: number; status: StockStatus; week?: { moment: Moment; week: number } | null };
 
 /** One reminder per person per day, whatever number of flats they are in. */
 export function dailyPush(flats: Today[]): Push {

@@ -6,6 +6,7 @@ export type Member = {
   group_id: string;
   user_id: string | null;
   display_name: string;
+  tag?: string | null;
   email: string | null;
   role: "head" | "member";
   status: "pending" | "active" | "rejected" | "left";
@@ -52,4 +53,4 @@ export type AuditRow = {
 };
 
 export type ReactionRow = { target_id: string; member_id: string; emoji: string };
-export type Prefs = { activity: boolean; low_stock: boolean; reminder: boolean };
+export type Prefs = { activity: boolean; low_stock: boolean; reminder: boolean; meme?: "off" | "te" | "en" | "hi" };

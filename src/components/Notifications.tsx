@@ -8,7 +8,7 @@ import { btnGhost, btnPrimary, card } from "./ui";
 import Sheet from "./Sheet";
 
 const ALL_ON: Prefs = { activity: true, low_stock: true, reminder: true };
-const LABELS: { key: keyof Prefs; name: string; what: string }[] = [
+const LABELS: { key: Exclude<keyof Prefs, "meme">; name: string; what: string }[] = [
   { key: "low_stock", name: "Running low", what: "When less than a day of eggs is left" },
   { key: "activity", name: "New entries", what: "When a flatmate logs eggs or a purchase" },
   { key: "reminder", name: "Daily reminder", what: "Once a day around 9 pm, to update your count" },
@@ -84,7 +84,7 @@ export default function Notifications({ userId, open, onClose }: { userId: strin
       setNote(error ? `Test failed: ${error}.` : sent ? "Sent. It should show up in a moment." : "It could not reach this device. Turn notifications off and on again.");
     });
 
-  async function toggle(key: keyof Prefs) {
+  async function toggle(key: Exclude<keyof Prefs, "meme">) {
     const next = { ...prefs, [key]: !prefs[key] };
     setPrefs(next);
     const { error } = await getSupabase().from("notification_prefs").upsert({ user_id: userId, ...next });

@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { memeLine, weekMoment } from "@/lib/memes";
 import { dailyPush, type Today } from "@/lib/messages";
 import { claim, getAdmin, loadFlat, sendTo, userIds, warnIfLow } from "@/lib/server/push";
 
@@ -24,6 +25,7 @@ export async function GET(request: NextRequest) {
   if (mem.error) return NextResponse.json({ error: mem.error.message }, { status: 500 });
 
   const today = dayOf(new Date());
+  const sunday = new Date(`${today}T00:00:00Z`).getUTCDay() === 0;
   const byUser = new Map<string, Today[]>();
   let failed = 0;
   for (const groupId of new Set(mem.data.map((m) => m.group_id as string))) {
@@ -35,7 +37,8 @@ export async function GET(request: NextRequest) {
         const eaten = flat.recent
           .filter((l) => l.member_id === me && dayOf(new Date(l.eaten_at)) === today)
           .reduce((s, l) => s + l.qty, 0);
-        byUser.set(uid, [...(byUser.get(uid) ?? []), { groupId, flat: flat.name, unit: flat.unit, eaten, status: flat.status }]);
+        const week = weekMoment(flat.recent.map((l) => ({ memberId: l.member_id, qty: l.qty, at: l.eaten_at })), me);
+        byUser.set(uid, [...(byUser.get(uid) ?? []), { groupId, flat: flat.name, unit: flat.unit, eaten, status: flat.status, week }]);
       }
     } catch (e) {
       failed++;
@@ -47,7 +50,15 @@ export async function GET(request: NextRequest) {
   for (const [uid, flats] of byUser) {
     try {
       // a schedule can fire twice; the claim keeps it to one reminder a day
-      if (await claim(db, `daily:${uid}:${today}`)) sent += await sendTo(db, [uid], "reminder", dailyPush(flats));
+      if (await claim(db, `daily:${uid}:${today}`)) sent += await sendTo(db, [uid], "reminder", (meme) => {
+        const push = dailyPush(flats);
+        // nothing logged today beats everything; on Sundays, compare the weeks
+        const week = sunday ? flats.find((f) => f.week)?.week : null;
+        const line = flats.every((f) => !f.eaten)
+          ? memeLine(meme, "missing", 0, today + uid)
+          : week && memeLine(meme, week.moment, week.week, today + uid);
+        return line ? { ...push, body: `${line} ${push.body}` } : push;
+      });
     } catch (e) {
       failed++;
       console.error("daily reminder: person failed", uid, e);

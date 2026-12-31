@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getSupabase } from "@/lib/supabase/client";
+import type { Meme } from "@/lib/memes";
 import { unitsLeft } from "@/lib/stock";
 import type { AuditRow, Group, Item, LogRow, Member, PurchaseRow, ReactionRow } from "@/lib/types";
 import LogTab from "./LogTab";
@@ -14,6 +15,7 @@ import RowButton from "./RowButton";
 import Sheet from "./Sheet";
 import { BackIcon, BellIcon, ClockIcon, EggIcon, HomeIcon, MoreIcon, PeopleIcon, ScalesIcon, TagIcon } from "./icons";
 import Notifications from "./Notifications";
+import Memes from "./Memes";
 import PricesTab from "./PricesTab";
 
 export type GroupData = {
@@ -29,6 +31,7 @@ export type GroupData = {
   reactions: ReactionRow[];
   audit: AuditRow[];
   me: Member;
+  meme: Meme;
 };
 
 const TABS = ["log", "balances", "prices", "history", "members"] as const;
@@ -50,7 +53,7 @@ type State =
 
 export default function GroupApp({ groupId }: { groupId: string }) {
   const router = useRouter();
-  const [sheet, setSheet] = useState<"menu" | "notifications" | null>(null);
+  const [sheet, setSheet] = useState<"menu" | "notifications" | "memes" | null>(null);
   const [state, setState] = useState<State>({ kind: "loading" });
   const [tab, setTab] = useState<Tab>(() => TABS.find((t) => t === askedTab()) ?? "log");
 
@@ -61,7 +64,7 @@ export default function GroupApp({ groupId }: { groupId: string }) {
     } = await sb.auth.getUser();
     if (!user) return;
     const since = new Date(Date.now() - RECENT_DAYS * 86_400_000).toISOString();
-    const [g, m, it, p, l, a, ap, al, re] = await Promise.all([
+    const [g, m, it, p, l, a, ap, al, re, pr] = await Promise.all([
       sb.from("groups").select("id,name,currency").eq("id", groupId).maybeSingle(),
       sb.from("members").select("*").eq("group_id", groupId).order("created_at"),
       sb.from("items").select("*").eq("group_id", groupId).order("name"),
@@ -71,6 +74,7 @@ export default function GroupApp({ groupId }: { groupId: string }) {
       sb.from("purchases").select("*").eq("group_id", groupId).order("purchased_at", { ascending: false }).limit(500),
       sb.from("logs").select("*").eq("group_id", groupId).gte("eaten_at", since).order("eaten_at", { ascending: false }),
       sb.from("reactions").select("target_id,member_id,emoji").eq("group_id", groupId).gte("created_at", since),
+      sb.from("notification_prefs").select("meme").maybeSingle(),
     ]);
     const err = g.error ?? m.error ?? it.error ?? p.error ?? l.error ?? a.error ?? ap.error ?? al.error;
     if (err) return setState({ kind: "error", msg: err.message });
@@ -103,6 +107,7 @@ export default function GroupApp({ groupId }: { groupId: string }) {
         reactions: (re.data ?? []) as ReactionRow[], // extras: never block the page if they fail
         audit: (a.data ?? []) as AuditRow[],
         me,
+        meme: (pr.data?.meme ?? "off") as Meme,
       },
     });
   }, [groupId]);
@@ -180,12 +185,17 @@ export default function GroupApp({ groupId }: { groupId: string }) {
           <RowButton icon={<BellIcon />} onClick={() => setSheet("notifications")}>
             Notifications
           </RowButton>
+          <RowButton icon={<EggIcon />} onClick={() => setSheet("memes")}>
+            Egg dialogues
+          </RowButton>
           <RowButton icon={<HomeIcon />} onClick={() => router.push("/")}>
             All flats
           </RowButton>
         </Sheet>
       )}
       <Notifications userId={data.me.user_id!} open={sheet === "notifications"} onClose={() => setSheet(null)} />
+
+      {sheet === "memes" && <Memes userId={data.me.user_id!} value={data.meme} reload={load} onClose={() => setSheet(null)} />}
 
       {tab === "log" && <LogTab data={data} reload={load} startBuying={askedTab() === "buy"} />}
       {tab === "balances" && <BalancesTab data={data} reload={load} />}
