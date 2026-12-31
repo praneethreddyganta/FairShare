@@ -50,7 +50,7 @@ const mid: Record<string, string> = {};
 
 beforeAll(async () => {
   await db.exec(`
-    create role anon; create role authenticated;
+    create role anon; create role authenticated; create role service_role bypassrls;
     create schema auth;
     create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}');
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
@@ -210,6 +210,9 @@ describe("settling up", () => {
     expect(await fails(U.X, call, [g, [p.id, l.id], carry])).toBeTruthy();
     const [s] = await as<{ n: number }>(U.X, `select sum(qty)::int n from purchases where group_id=$1 and settlement_id is null`, [g]);
     expect(s.n).toBe(20);
+    // the leftover is marked, so it never counts as a new purchase in the price history
+    const rows = await as<{ qty: number; carried: boolean }>(U.X, `select qty, carried from purchases where group_id=$1 order by qty`, [g]);
+    expect(rows).toEqual([{ qty: 20, carried: true }, { qty: 30, carried: false }]);
   });
 });
 
@@ -230,5 +233,47 @@ describe("linking a Gmail to a name-only member", () => {
     await as(U.B, `select link_member_email($1,'e@gmail.com')`, [old.id]);
     expect(await as(U.E, `select id from members where user_id=$1`, [U.E])).toEqual([{ id: old.id }]);
     expect(await fails(U.B, `select link_member_email($1,'e@gmail.com')`, [copy.id])).toBeTruthy();
+  });
+});
+
+describe("notifications and reactions", () => {
+  const save = `select save_push_subscription($1,'p','a')`;
+
+  it("a device belongs to whoever signed in on it last, and only they see it", async () => {
+    await as(U.B, save, ["https://push/1"]);
+    await as(U.C, save, ["https://push/1"]);
+    expect(await as(U.B, `select * from push_subscriptions`)).toEqual([]);
+    expect((await as(U.C, `select * from push_subscriptions`)).length).toBe(1);
+    expect(await blocked(U.B, `delete from push_subscriptions returning endpoint`)).toBe(true);
+    expect(await fails(U.B, `insert into push_subscriptions values ('https://push/2',$1,'p','a')`, [U.C])).toBeTruthy();
+  });
+
+  it("people change only their own switches, and nobody reads the sent list", async () => {
+    await as(U.B, `insert into notification_prefs (user_id, reminder) values ($1, false)`, [U.B]);
+    expect(await fails(U.B, `insert into notification_prefs (user_id) values ($1)`, [U.C])).toBeTruthy();
+    expect(await as(U.C, `select * from notification_prefs`)).toEqual([]);
+    expect(await fails(U.B, `select * from notifications_sent`)).toBeTruthy();
+  });
+
+  it("members react as themselves only; outsiders see nothing", async () => {
+    const [l] = await as<{ id: string }>(U.B, `select id from logs where group_id=$1`, [gid]);
+    const add = `insert into reactions (group_id,target_id,member_id,emoji) values ($1,$2,$3,'👍')`;
+    await as(U.B, add, [gid, l.id, mid.B]);
+    expect(await fails(U.B, add, [gid, l.id, mid.C])).toBeTruthy();
+    expect(await as(U.X, `select * from reactions`)).toEqual([]);
+    expect(await blocked(U.C, `delete from reactions returning emoji`)).toBe(true);
+    expect((await as(U.B, `delete from reactions returning emoji`)).length).toBe(1);
+  });
+
+  it("the server role can read what it needs and record what it sent", async () => {
+    await db.exec(`set role service_role`);
+    try {
+      for (const t of ["groups", "members", "items", "purchases", "logs", "notification_prefs", "push_subscriptions"]) {
+        await db.query(`select * from ${t} limit 1`);
+      }
+      await db.query(`insert into notifications_sent (key) values ('k')`);
+    } finally {
+      await db.exec(`reset role`);
+    }
   });
 });

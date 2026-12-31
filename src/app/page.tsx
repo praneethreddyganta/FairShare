@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getSupabase } from "@/lib/supabase/client";
 import { extractCode } from "@/lib/format";
+import { disablePush } from "@/lib/push";
 
 type Row = {
   id: string;
@@ -33,8 +34,16 @@ export default function HomePage() {
       .eq("user_id", user.id)
       .in("status", ["active", "pending"]);
     if (error) setErr(error.message);
-    setRows((data ?? []) as unknown as Row[]);
-  }, []);
+    const list = (data ?? []) as unknown as Row[];
+    setRows(list);
+
+    // app-icon shortcuts open /?open=log|buy|prices: go straight to the flat used last
+    const open = new URLSearchParams(window.location.search).get("open");
+    const flats = list.filter((r) => r.status === "active" && r.group).map((r) => r.group!.id);
+    const last = localStorage.getItem("fairshare:last");
+    const target = flats.find((id) => id === last) ?? flats[0];
+    if (open && target) router.replace(`/g/${target}?tab=${encodeURIComponent(open)}`);
+  }, [router]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -64,6 +73,8 @@ export default function HomePage() {
   }
 
   async function signOut() {
+    await disablePush().catch(() => {}); // this device should stop getting this person's notifications
+    navigator.clearAppBadge?.().catch(() => {});
     await getSupabase().auth.signOut();
     router.replace("/login");
   }

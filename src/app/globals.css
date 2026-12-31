@@ -21,3 +21,7 @@ body {
 
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: 0.5; }
+
+.sheet[open] { animation: sheet-up 0.2s ease-out; }
+@keyframes sheet-up { from { transform: translateY(24px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sheet[open] { animation: none; } }

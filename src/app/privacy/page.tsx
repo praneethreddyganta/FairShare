@@ -16,6 +16,7 @@ export default function PrivacyPage() {
         <li>Your name, email address and profile picture from your Google account.</li>
         <li>Flats you create or join, and their members.</li>
         <li>Purchases, egg counts, settlements and the history of edits.</li>
+        <li>If you turn on notifications: an address your browser gives us to reach that device, and your choices.</li>
         <li>The name and email of anyone a flat head adds, even before they sign in.</li>
       </ul>
 
@@ -27,7 +28,8 @@ export default function PrivacyPage() {
       <p>We use cookies to keep you signed in.</p>
 
       <h2 className="text-xl font-semibold">Where it is stored</h2>
-      <p>Data is stored with Supabase. The website is hosted on Vercel.</p>
+      <p>Data is stored with Supabase. The website is hosted on Vercel. Notifications are encrypted and
+        delivered by your browser&apos;s push service (Google, Apple, Mozilla or Microsoft).</p>
 
       <h2 className="text-xl font-semibold">Deleting your data</h2>
       <p>To have your data deleted, write to {CONTACT_EMAIL}.</p>
