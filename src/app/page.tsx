@@ -42,7 +42,8 @@ export default function HomePage() {
     setEmail(user.email ?? "");
     const { data, error } = await sb
       .from("members")
-      .select("id,status,role,group:groups(id,name)")
+      // name the foreign key: reactions also links members to groups, so a bare groups() is ambiguous
+      .select("id,status,role,group:groups!members_group_id_fkey(id,name)")
       .eq("user_id", user.id)
       .in("status", ["active", "pending"]);
     if (error) setErr(error.message);
