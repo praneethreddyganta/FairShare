@@ -552,15 +552,16 @@ end $$;
 revoke all on function public.set_tag(uuid, text) from public, anon;
 grant execute on function public.set_tag(uuid, text) to authenticated;
 
--- settled = nothing open has their name on it: no eggs eaten, and no eggs they paid for
+-- settled = no eggs eaten and no purchase of theirs since the last settle-up.
+-- Leftover stock a settle-up carries over does not count, or whoever paid for it could never leave.
 create function public.require_settled(p_member uuid) returns void
 language plpgsql security definer set search_path = public as $$
 begin
   if exists (select 1 from logs where member_id = p_member and settlement_id is null and deleted_at is null) then
     raise exception 'settle up first: there are unsettled eggs eaten';
   end if;
-  if exists (select 1 from purchases where paid_by = p_member and settlement_id is null and deleted_at is null) then
-    raise exception 'settle up first: eggs they paid for are still open';
+  if exists (select 1 from purchases where paid_by = p_member and settlement_id is null and deleted_at is null and not carried) then
+    raise exception 'settle up first: there is an unsettled purchase';
   end if;
 end $$;
 revoke all on function public.require_settled(uuid) from public, anon, authenticated;

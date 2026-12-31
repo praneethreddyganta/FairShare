@@ -308,6 +308,9 @@ describe("notifications and reactions", () => {
     await db.exec(`insert into settlements (group_id, settled_by) values ('${gid}', '${mid.B}');
       update logs set settlement_id = (select id from settlements limit 1);
       update purchases set settlement_id = (select id from settlements limit 1);`);
+    // leftover stock carried over by the settle-up does not hold anyone back
+    await db.exec(`insert into purchases (group_id,item_id,qty,amount,paid_by,created_by,carried)
+      values ('${gid}', '${item}', 3, 2400, '${mid.C}', '${mid.B}', true);`);
     await as(U.C, `select leave_group($1)`, [gid]);
   });
 });
