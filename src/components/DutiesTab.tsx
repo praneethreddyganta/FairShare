@@ -36,6 +36,11 @@ export default function DutiesTab({ data, reload }: { data: GroupData; reload: (
     await reload();
   }
 
+  function show(next: Open) {
+    setErr(null);
+    setOpen(next);
+  }
+
   const openTickets = tickets.filter((t) => !t.closed_at);
   const closed = tickets.filter((t) => t.closed_at).slice(0, 10);
 
@@ -64,6 +69,7 @@ export default function DutiesTab({ data, reload }: { data: GroupData; reload: (
   return (
     <div className="space-y-6">
       {err && !open && <p className={errorBox}>{err}</p>}
+      {data.dutiesError && <p className={errorBox}>Could not load duties: {data.dutiesError}</p>}
 
       <section>
         <h2 className={heading}>Duties today</h2>
@@ -81,11 +87,11 @@ export default function DutiesTab({ data, reload }: { data: GroupData; reload: (
                 </div>
                 <p className="mt-1 text-lg">{nameOf(who)}</p>
                 <div className="mt-2 flex gap-2">
-                  <button className={btnGhost} onClick={() => setOpen({ kind: "ticket", duty: d })}>
+                  <button className={btnGhost} onClick={() => show({ kind: "ticket", duty: d })}>
                     Not done? Raise a ticket
                   </button>
                   {isHead && (
-                    <button className={btnGhost} onClick={() => setOpen({ kind: "edit", duty: d })}>
+                    <button className={btnGhost} onClick={() => show({ kind: "edit", duty: d })}>
                       Edit
                     </button>
                   )}
@@ -95,7 +101,7 @@ export default function DutiesTab({ data, reload }: { data: GroupData; reload: (
           })}
         </div>
         {isHead && (
-          <button className={`${btnPrimary} mt-3 w-full`} onClick={() => setOpen({ kind: "edit", duty: null })}>
+          <button className={`${btnPrimary} mt-3 w-full`} onClick={() => show({ kind: "edit", duty: null })}>
             Add a duty
           </button>
         )}
@@ -129,7 +135,7 @@ export default function DutiesTab({ data, reload }: { data: GroupData; reload: (
             }}
           />
           {open.duty && (
-            <button className="w-full py-1 text-sm text-owes underline underline-offset-4" onClick={() => setOpen({ kind: "delete", duty: open.duty! })}>
+            <button className="w-full py-1 text-sm text-owes underline underline-offset-4" onClick={() => show({ kind: "delete", duty: open.duty! })}>
               Delete this duty
             </button>
           )}
@@ -193,7 +199,11 @@ function DutyForm({
     e.preventDefault();
     if (!name.trim()) return;
     setBusy(true);
-    await onSave({ name: name.trim(), mode, start_on: today(), member_ids: mode === "fixed" ? [first] : turnOrder(ids, chosen, first) });
+    const order = mode === "fixed" ? [first] : turnOrder(ids, chosen, first);
+    // a rename must not restart the turns, or earlier days would name the wrong person
+    const sameTurns =
+      duty && duty.mode === mode && onDuty(duty, today(), new Set(ids)) === first && [...duty.member_ids].sort().join() === [...order].sort().join();
+    await onSave({ name: name.trim(), mode, ...(sameTurns ? { start_on: duty.start_on, member_ids: duty.member_ids } : { start_on: today(), member_ids: order }) });
     setBusy(false);
   }
 

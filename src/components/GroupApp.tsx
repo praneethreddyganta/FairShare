@@ -35,6 +35,7 @@ export type GroupData = {
   meme: Meme;
   duties: Duty[];
   tickets: Ticket[];
+  dutiesError: string | null;
 };
 
 const TABS = ["log", "balances", "prices", "history", "duties", "members"] as const;
@@ -115,6 +116,7 @@ export default function GroupApp({ groupId }: { groupId: string }) {
         meme: (pr.data?.meme ?? "off") as Meme,
         duties: (du.data ?? []) as Duty[],
         tickets: (tk.data ?? []) as Ticket[],
+        dutiesError: (du.error ?? tk.error)?.message ?? null,
       },
     });
   }, [groupId]);
