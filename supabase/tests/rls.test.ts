@@ -289,13 +289,25 @@ describe("notifications and reactions", () => {
     expect(await blocked(U.B, `update members set display_name='x' where id=$1 returning id`, [mid.A])).toBe(true);
   });
 
-  it("lets flatmates tag each other, not outsiders", async () => {
-    await as(U.C, `select set_tag($1, ' Egg monster ')`, [mid.B]);
-    expect((await as(U.B, `select tag from members where id=$1`, [mid.B]))[0].tag).toBe("Egg monster");
-    expect(await fails(U.SAI, `select set_tag($1, 'x')`, [mid.B])).toBeTruthy();
-    expect(await fails(U.C, `select set_tag($1, repeat('x', 31))`, [mid.B])).toBeTruthy();
-    await as(U.C, `select set_tag($1, '')`, [mid.B]);
-    expect((await as(U.B, `select tag from members where id=$1`, [mid.B]))[0].tag).toBeNull();
+  it("lets you tag only yourself; not even the head tags others", async () => {
+    await as(U.C, `select set_tag($1, ' Egg monster ')`, [mid.C]);
+    expect((await as(U.B, `select tag from members where id=$1`, [mid.C]))[0].tag).toBe("Egg monster");
+    expect(await fails(U.C, `select set_tag($1, 'x')`, [mid.B])).toBeTruthy();
+    expect(await fails(U.B, `select set_tag($1, 'x')`, [mid.C])).toBeTruthy(); // not even the head
+    expect(await fails(U.SAI, `select set_tag($1, 'x')`, [mid.C])).toBeTruthy();
+    expect(await fails(U.C, `select set_tag($1, repeat('x', 31))`, [mid.C])).toBeTruthy();
+    await as(U.B, `insert into members (group_id,display_name) values ($1,'No Phone')`, [gid]);
+    const [guest] = await as<{ id: string }>(U.B, `select id from members where display_name='No Phone'`);
+    expect(await fails(U.C, `select set_tag($1, 'x')`, [guest.id])).toBeTruthy();
+    expect(await fails(U.B, `select set_tag($1, 'x')`, [guest.id])).toBeTruthy();
+    await as(U.C, `select set_tag($1, '')`, [mid.C]);
+    expect((await as(U.B, `select tag from members where id=$1`, [mid.C]))[0].tag).toBeNull();
+  });
+
+  it("adding a Gmail again does not rename that person", async () => {
+    await as(U.B, `select add_member_by_email($1,'First','twice@gmail.com')`, [gid]);
+    await as(U.B, `select add_member_by_email($1,'Renamed','twice@gmail.com')`, [gid]);
+    expect((await as(U.B, `select display_name from members where email='twice@gmail.com'`))[0].display_name).toBe("First");
   });
 
   it("keeps people in the flat until their eggs are settled", async () => {
